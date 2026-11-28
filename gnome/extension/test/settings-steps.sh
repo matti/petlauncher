@@ -702,9 +702,13 @@ expect "R7 step 2: with no argument" launches.log \
 begin R6-order-and-remove
 page Shortcuts
 shot settings-shortcuts-list
+read -r rx ry rw rh < <(a11y find "$title" 'list item' 'Docs in Edge')
+read -r hx hy hw hh < <(a11y find "$title" image 'Drag to Move' 5)
+echo "$step: the handle of 'Docs in Edge' at $hx $hy $hw $hh, the row at $rx $ry $rw $rh" \
+    >>"$OUT/commands.txt"
+expect "the drag handle is at the left edge of the row" commands.txt [ $((hx - rx)) -lt 40 ]
 # The handle of the last row to the upper half of the row before it.
 read -r hx hy hw hh < <(a11y find "$title" image 'Drag to Move' 6)
-read -r rx ry rw rh < <(a11y find "$title" 'list item' 'Docs in Edge')
 drag_start "$hx" "$hy" "$hw" "$hh"
 drag_to "$hx" "$((hy - 20))"
 drag_to "$((rx + rw / 2))" "$((ry + rh / 4))"

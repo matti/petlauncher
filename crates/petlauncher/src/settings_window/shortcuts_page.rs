@@ -1,6 +1,6 @@
 //! The page Shortcuts (R6, R7, R12): the list with add, change, remove and
 //! move. A row opens the form of its shortcut as a subpage. The mouse drags
-//! a row by the handle at its right edge to a new place, and Alt+Up and
+//! a row by the handle at its left edge to a new place, and Alt+Up and
 //! Alt+Down move the focused row.
 //!
 //! `InlineShortcuts`: when `shortcuts.toml` has the shortcuts as an inline
@@ -187,7 +187,7 @@ impl ShortcutsPage {
         row
     }
 
-    /// The handle at the right edge of the row, the drop on the row, and
+    /// The handle at the left edge of the row, the drop on the row, and
     /// Alt+Up and Alt+Down. Each move is `ShortcutEdit::Move`, so the
     /// comments of the shortcut move with it.
     fn make_movable(self: &Rc<Self>, row: &adw::ActionRow, index: usize, count: usize) {
@@ -229,7 +229,7 @@ impl ShortcutsPage {
         click.group_with(&drag);
         handle.add_controller(drag);
         handle.add_controller(click);
-        row.add_suffix(&handle);
+        row.add_prefix(&handle);
 
         let target = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
         let weak_row = row.downgrade();
