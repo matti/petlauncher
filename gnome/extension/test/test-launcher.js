@@ -4,14 +4,16 @@ import System from 'system';
 import {
     APP_ID,
     COLLAPSED_HEIGHT,
+    EDGE_MARGIN,
     LAUNCHER_TITLE,
     launcherPosition,
     isLauncher,
-    movedPosition,
+    linePosition,
     positionSetting,
     queryKept,
+    queryLine,
     relativePlace,
-    TOP_MARGIN,
+    rowsAbove,
     trayIconVisible,
 } from '../petlauncher@repo.pet/launcher.js';
 
@@ -145,8 +147,8 @@ test('a query is kept until the time of the state, or with no limit for -1', () 
 test('opens a moved launcher at its place on each monitor', () => {
     const size = {width: 750, height: 300};
 
-    const first = movedPosition({x: 100, y: 200}, size, WORK_AREAS);
-    const second = movedPosition({x: 3100, y: 300}, size, WORK_AREAS);
+    const first = linePosition({x: 100, y: 200}, size, WORK_AREAS);
+    const second = linePosition({x: 3100, y: 300}, size, WORK_AREAS);
 
     assertEqual([first, second], [{x: 100, y: 200}, {x: 3100, y: 300}]);
 });
@@ -154,9 +156,9 @@ test('opens a moved launcher at its place on each monitor', () => {
 test('forgets a moved place whose query line is not in a work area', () => {
     const size = {width: 750, height: COLLAPSED_HEIGHT};
 
-    const goneMonitor = movedPosition({x: 5000, y: 300}, size, WORK_AREAS);
-    const onTwoMonitors = movedPosition({x: 2500, y: 300}, size, WORK_AREAS);
-    const underTopBar = movedPosition({x: 100, y: 10}, size, WORK_AREAS);
+    const goneMonitor = linePosition({x: 5000, y: 300}, size, WORK_AREAS);
+    const onTwoMonitors = linePosition({x: 2500, y: 300}, size, WORK_AREAS);
+    const underTopBar = linePosition({x: 100, y: 10}, size, WORK_AREAS);
 
     assertEqual([goneMonitor, onTwoMonitors, underTopBar], [null, null, null]);
 });
@@ -164,9 +166,18 @@ test('forgets a moved place whose query line is not in a work area', () => {
 test('moves a moved launcher up when its rows go below the work area', () => {
     const size = {width: 750, height: 500};
 
-    const position = movedPosition({x: 100, y: 1500}, size, WORK_AREAS);
+    const position = linePosition({x: 100, y: 1500}, size, WORK_AREAS);
 
     assertEqual(position, {x: 100, y: 1192});
+});
+
+test('keeps the query line of a moved launcher with rows above at its place', () => {
+    const size = {width: 750, height: 300};
+
+    const fits = linePosition({x: 100, y: 1000}, size, WORK_AREAS, true);
+    const nearTop = linePosition({x: 100, y: 100}, size, WORK_AREAS, true);
+
+    assertEqual([fits, nearTop], [{x: 100, y: 764}, {x: 100, y: 32}]);
 });
 
 test('puts the query line at one third of the work area for upper-third', () => {
@@ -192,8 +203,72 @@ test('puts the launcher below the top bar with a margin for top', () => {
     const first = launcherPosition(size, WORK_AREAS[0], {mode: 'top'});
     const second = launcherPosition(size, WORK_AREAS[1], {mode: 'top'});
 
-    assert(TOP_MARGIN === 24, `TOP_MARGIN is ${TOP_MARGIN}`);
+    assert(EDGE_MARGIN === 24, `EDGE_MARGIN is ${EDGE_MARGIN}`);
     assertEqual([first, second], [{x: 1129, y: 56}, {x: 3593, y: 258}]);
+});
+
+test('puts the query line at two thirds of the work area for lower-third', () => {
+    const size = {width: 750, height: COLLAPSED_HEIGHT};
+
+    const first = launcherPosition(size, WORK_AREAS[0], {mode: 'lower-third'});
+    const second = launcherPosition(size, WORK_AREAS[1], {mode: 'lower-third'});
+
+    assertEqual([first, second], [{x: 1129, y: 1106}, {x: 3593, y: 1002}]);
+});
+
+test('puts the query line at three quarters of the work area for lower-quarter', () => {
+    const size = {width: 750, height: COLLAPSED_HEIGHT};
+
+    const first = launcherPosition(size, WORK_AREAS[0], {mode: 'lower-quarter'});
+    const second = launcherPosition(size, WORK_AREAS[1], {mode: 'lower-quarter'});
+
+    assertEqual([first, second], [{x: 1129, y: 1245}, {x: 3593, y: 1102}]);
+});
+
+test('puts the launcher above the bottom of the work area with a margin for bottom', () => {
+    const size = {width: 750, height: COLLAPSED_HEIGHT};
+
+    const first = launcherPosition(size, WORK_AREAS[0], {mode: 'bottom'});
+    const second = launcherPosition(size, WORK_AREAS[1], {mode: 'bottom'});
+
+    assertEqual([first, second], [{x: 1129, y: 1604}, {x: 3593, y: 1346}]);
+});
+
+test('puts the rows above the query line only for the positions below the center', () => {
+    const modes = ['top', 'upper-quarter', 'upper-third', 'center', 'lower-third',
+        'lower-quarter', 'bottom', 'custom'];
+
+    const above = modes.map(mode => rowsAbove({mode, x: 0.5, y: 0.9}));
+
+    assertEqual(above, [false, false, false, false, true, true, true, false]);
+});
+
+test('keeps the query line of a launcher with rows above at its place for bottom', () => {
+    const collapsed = launcherPosition({width: 750, height: COLLAPSED_HEIGHT}, WORK_AREAS[0],
+        {mode: 'bottom'});
+    const tall = launcherPosition({width: 750, height: 500}, WORK_AREAS[0], {mode: 'bottom'});
+
+    assertEqual([collapsed, tall], [{x: 1129, y: 1604}, {x: 1129, y: 1168}]);
+});
+
+test('keeps a launcher with rows above in the work area when the rows do not fit', () => {
+    const size = {width: 750, height: 1000};
+
+    const position = launcherPosition(size, WORK_AREAS[1], {mode: 'lower-third'});
+
+    assertEqual(position, {x: 3593, y: 234});
+});
+
+test('gives the query line at the top or at the bottom of a frame', () => {
+    const frame = {x: 100, y: 200, width: 750, height: 300};
+
+    const below = queryLine(frame, false);
+    const above = queryLine(frame, true);
+
+    assertEqual([below, above], [
+        {x: 100, y: 200, width: 750, height: COLLAPSED_HEIGHT},
+        {x: 100, y: 436, width: 750, height: COLLAPSED_HEIGHT},
+    ]);
 });
 
 test('puts a custom place at the same fractions of each work area', () => {
@@ -225,8 +300,20 @@ test('gives the fractions of a frame that open the launcher at the same frame ag
     assertEqual(position, {x: 377, y: 198});
 });
 
+test('gives the fractions of the query line of a launcher with rows above', () => {
+    const frame = {x: 377, y: 626, width: 750, height: 300};
+
+    const place = relativePlace(queryLine(frame, true), WORK_AREAS[0]);
+    const pinned = launcherPosition({width: 750, height: COLLAPSED_HEIGHT}, WORK_AREAS[0],
+        {mode: 'custom', ...place});
+
+    assertEqual(place, {x: 0.25, y: 0.5});
+    assertEqual(pinned, {x: 377, y: 862});
+});
+
 test('reads the position setting from the action state, with center as the default', () => {
-    const states = [['top', 0, 0], ['upper-quarter', 0, 0], ['custom', 0.25, 0.1],
+    const states = [['top', 0, 0], ['upper-quarter', 0, 0], ['lower-third', 0, 0],
+        ['lower-quarter', 0, 0], ['bottom', 0, 0], ['custom', 0.25, 0.1],
         ['sideways', 0, 0], null];
 
     const settings = states.map(state => positionSetting(state));
@@ -234,6 +321,9 @@ test('reads the position setting from the action state, with center as the defau
     assertEqual(settings, [
         {mode: 'top', x: 0, y: 0},
         {mode: 'upper-quarter', x: 0, y: 0},
+        {mode: 'lower-third', x: 0, y: 0},
+        {mode: 'lower-quarter', x: 0, y: 0},
+        {mode: 'bottom', x: 0, y: 0},
         {mode: 'custom', x: 0.25, y: 0.1},
         {mode: 'center', x: 0, y: 0},
         {mode: 'center', x: 0, y: 0},

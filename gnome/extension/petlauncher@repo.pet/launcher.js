@@ -32,12 +32,50 @@ export function isLauncher(appId, title) {
 export const COLLAPSED_HEIGHT = 64;
 
 /**
- * The space between the top of the work area and the launcher for the
- * position `top`, in logical pixels.
+ * The space between the edge of the work area and the collapsed launcher
+ * for the positions `top` and `bottom`, in logical pixels.
  */
-export const TOP_MARGIN = 24;
+export const EDGE_MARGIN = 24;
 
-const MODES = ['top', 'upper-quarter', 'upper-third', 'center', 'custom'];
+// The center of the query line as the fraction numerator / denominator of
+// the height of the work area. Integers keep the result exact.
+const LINE_FRACTIONS = {
+    'upper-quarter': [1, 4],
+    'upper-third': [1, 3],
+    'center': [1, 2],
+    'lower-third': [2, 3],
+    'lower-quarter': [3, 4],
+};
+
+const MODES = ['top', ...Object.keys(LINE_FRACTIONS), 'bottom', 'custom'];
+
+// ADR 0010: the positions below the center, where the rows go up from the
+// query line. `WindowPosition::rows_above` in the program has the same
+// positions: change the two together.
+const ROWS_ABOVE = ['lower-third', 'lower-quarter', 'bottom'];
+
+/**
+ * @param {{mode: string}} position - the setting, see `positionSetting`
+ * @returns {boolean} true when the rows of the launcher go up from the
+ *   query line, false when they go down from it
+ */
+export function rowsAbove(position) {
+    return ROWS_ABOVE.includes(position.mode);
+}
+
+/**
+ * The query line of a launcher frame: at the top of the frame when the rows
+ * go down, at the bottom when they go up.
+ *
+ * @param {{x: number, y: number, width: number, height: number}} frame -
+ *   the frame of the window
+ * @param {boolean} above - see `rowsAbove`
+ * @returns {{x: number, y: number, width: number, height: number}}
+ */
+export function queryLine(frame, above) {
+    const y = above ? frame.y + frame.height - COLLAPSED_HEIGHT : frame.y;
+    return {x: frame.x, y, width: frame.width, height: COLLAPSED_HEIGHT};
+}
 
 /**
  * The setting `window_position` from the state of the action
@@ -56,28 +94,36 @@ export function positionSetting(state) {
 // The top of the query line below the top of the work area.
 function queryLineTop(position, height) {
     switch (position.mode) {
-    case 'upper-quarter':
-        return Math.max(0, Math.floor(height / 4 - COLLAPSED_HEIGHT / 2));
-    case 'upper-third':
-        return Math.max(0, Math.floor(height / 3 - COLLAPSED_HEIGHT / 2));
     case 'top':
-        return Math.min(TOP_MARGIN, Math.max(0, height - COLLAPSED_HEIGHT));
+        return Math.min(EDGE_MARGIN, Math.max(0, height - COLLAPSED_HEIGHT));
+    case 'bottom':
+        return Math.max(0, height - COLLAPSED_HEIGHT - EDGE_MARGIN);
     case 'custom':
         return Math.round(position.y * height);
-    default:
-        return Math.max(0, Math.floor((height - COLLAPSED_HEIGHT) / 2));
+    default: {
+        const [numerator, denominator] = LINE_FRACTIONS[position.mode] ?? LINE_FRACTIONS.center;
+        return Math.max(0, Math.floor(height * numerator / denominator - COLLAPSED_HEIGHT / 2));
     }
+    }
+}
+
+// The top of a frame with its query line at `lineTop`. The frame stays in
+// the work area: it moves up when it goes below the work area and down when
+// it goes above it. A frame larger than the work area has its top there.
+function frameTop(lineTop, height, workArea, above) {
+    const top = above ? lineTop + COLLAPSED_HEIGHT - height : lineTop;
+    const lowestTop = workArea.y + Math.max(0, workArea.height - height);
+    return Math.max(workArea.y, Math.min(top, lowestTop));
 }
 
 /**
  * The top left corner of the launcher frame for the setting
  * `window_position`. The query line has the same place for each height of
- * the window, and the rows go down from it (ADR 0007): the top of the frame
- * is the top of a launcher with the collapsed height at that place. The
- * launcher is at the horizontal center of the work area, or at the place of
- * `custom`. A launcher that goes below the work area moves up, and a
- * launcher that is larger than the work area has its top left corner in
- * the work area.
+ * the window (ADR 0007): the place of a launcher with the collapsed height.
+ * The rows go down from the query line, or up from it below the center
+ * (ADR 0010). The launcher is at the horizontal center of the work area, or
+ * at the place of `custom`. A launcher that does not fit at that place
+ * moves into the work area.
  *
  * @param {{width: number, height: number}} size - the frame size of the window
  * @param {{x: number, y: number, width: number, height: number}} workArea -
@@ -91,19 +137,19 @@ export function launcherPosition(size, workArea, position = {mode: 'center', x: 
         ? Math.round(position.x * workArea.width) : workArea.width / 2;
     const left = Math.floor(center - size.width / 2);
     const rightmost = Math.max(0, workArea.width - size.width);
-    const top = workArea.y + queryLineTop(position, workArea.height);
-    const lowestTop = workArea.y + Math.max(0, workArea.height - size.height);
+    const lineTop = workArea.y + queryLineTop(position, workArea.height);
     return {
         x: workArea.x + Math.min(Math.max(0, left), rightmost),
-        y: Math.min(top, lowestTop),
+        y: frameTop(lineTop, size.height, workArea, rowsAbove(position)),
     };
 }
 
 /**
- * The place of a frame as the fractions of `custom`: the horizontal center
- * of the window and the top of its query line in the work area.
+ * The place of a query line as the fractions of `custom`: the horizontal
+ * center of the window and the top of its query line in the work area.
  *
- * @param {{x: number, y: number, width: number}} frame - the frame of the window
+ * @param {{x: number, y: number, width: number}} frame - the query line of
+ *   the window, see `queryLine`
  * @param {{x: number, y: number, width: number, height: number}} workArea -
  *   the work area of the monitor of the window
  * @returns {{x: number, y: number}}
@@ -137,25 +183,25 @@ function contains(area, rect) {
 }
 
 /**
- * The top left corner of the launcher frame at the place where the owner
- * moved it. A launcher that goes below the work area moves up, as in
- * `launcherPosition`.
+ * The top left corner of the launcher frame with its query line at a given
+ * place: the place where the owner moved it, or the place of the query line
+ * when the window changes its height with the rows above. A launcher that
+ * does not fit moves into the work area, as in `launcherPosition`.
  *
- * @param {{x: number, y: number}} moved - the top left corner of the frame
- *   after the move of the owner
+ * @param {{x: number, y: number}} line - the top left corner of the query line
  * @param {{width: number, height: number}} size - the frame size of the window
  * @param {Array<{x: number, y: number, width: number, height: number}>}
  *   workAreas - the monitors without the top bar
+ * @param {boolean} above - see `rowsAbove`
  * @returns {{x: number, y: number}|null} null when the query line at that
  *   place is not fully in one work area, for example after a monitor change
  */
-export function movedPosition(moved, size, workAreas) {
-    const queryLine = {...moved, width: size.width, height: COLLAPSED_HEIGHT};
-    const workArea = workAreas.find(area => contains(area, queryLine));
+export function linePosition(line, size, workAreas, above = false) {
+    const rect = {x: line.x, y: line.y, width: size.width, height: COLLAPSED_HEIGHT};
+    const workArea = workAreas.find(area => contains(area, rect));
     if (workArea === undefined)
         return null;
-    const lowestTop = workArea.y + Math.max(0, workArea.height - size.height);
-    return {x: moved.x, y: Math.min(moved.y, lowestTop)};
+    return {x: line.x, y: frameTop(line.y, size.height, workArea, above)};
 }
 
 /**

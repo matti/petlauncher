@@ -45,6 +45,11 @@ list.results > row {
   padding: 0 18px 12px 26px;
 }
 
+/* ADR 0010: with the rows above the query line, the notices are above it. */
+.rows-above .notices {
+  padding: 12px 18px 0 26px;
+}
+
 .notice + .notice {
   margin-top: 6px;
 }

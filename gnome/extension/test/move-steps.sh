@@ -77,12 +77,17 @@ show_on() { # monitor
     sleep 1.2
 }
 
-# A drag of the search icon at the left end of the query line.
-move_by() { # dx dy
-    local x y
-    read -r x y _ _ < <(frame)
+# A drag of the search icon at the left end of the query line. The query
+# line is at the top of the frame, or at the bottom with the rows above.
+move_by() { # dx dy [above]
+    local x y h
+    read -r x y _ h < <(frame)
     x=$((x + 30))
-    y=$((y + 32))
+    if [[ ${3:-} == above ]]; then
+        y=$((y + h - 32))
+    else
+        y=$((y + 32))
+    fi
     shell_eval "petProbe.pointer($x, $y)" >/dev/null
     sleep 0.2
     shell_eval "petProbe.button(1, true)" >/dev/null
@@ -197,7 +202,8 @@ set_setting() { # key value: as an editor does, a new file and a rename
     sleep 1
 }
 for choice in top:1129,56:3593,24 upper-quarter:1129,415:3593,268 upper-third:1129,553:3593,368 \
-    center:1129,830:3593,568; do
+    center:1129,830:3593,568 lower-third:1129,1106:3593,768 lower-quarter:1129,1245:3593,868 \
+    bottom:1129,1604:3593,1112; do
     IFS=: read -r name m0 m1 <<<"$choice"
     set_setting window_position "\"$name\""
     for run in 1 2 3; do
@@ -233,6 +239,127 @@ custom_place() { # x y: the fractions; work area x y width height
         top = sprintf("%.0f", fy * ah) + 0; if (top > ah - 64) top = ah - 64
         printf "%d %d\n", ax + left, ay + top }'
 }
+
+# ADR 0010: below the center the rows go up from the query line, and the
+# query line keeps its place. At bottom on monitor 0 the query line is at
+# 1604, so the bottom of the frame stays at 1668.
+line_bottom() { local y h; read -r _ y _ h < <(frame); echo $((y + h)); }
+line_place() { local x y h; read -r x y _ h < <(frame); echo "$x,$((y + h - 64))"; }
+height() { local h; read -r _ _ _ h < <(frame); echo "$h"; }
+# The bottom edges of the painted launcher after the map animation, from
+# the events of the probe since the time $1.
+painted_bottoms() {
+    shell_eval "petProbe.events($1)" | jq -r --arg t "$title" \
+        '[.[] | select(.type == "paint" and .title == $t)] |
+        (map(.extents.width) | max) as $w | map(select(.extents.width == $w)) |
+        "heights " + (map(.frame.height) | unique | map(tostring) | join(",")) +
+        " bottoms " + (map(.extents.y + .extents.height) | unique | map(tostring) | join(","))'
+}
+one_bottom_with_rows() { # the line of painted_bottoms
+    [[ $1 =~ ^heights\ 64,[0-9]+.*\ bottoms\ [0-9]+$ ]]
+}
+entry_y() { # a11y tree: the top of the query line
+    sed -nE "s/^ *text '.*' at -?[0-9]+ (-?[0-9]+) .*editable.*/\1/p" "$1" | head -1
+}
+# The place of the selected row from the bottom, 1 for the lowest row, and
+# its top and bottom in the window.
+selected_row() { # a11y tree
+    awk '/^ *list item / {
+            match($0, / at -?[0-9]+ -?[0-9]+ -?[0-9]+ -?[0-9]+/)
+            split(substr($0, RSTART + 4, RLENGTH - 4), p, " ")
+            n++; y[n] = p[2]; h[n] = p[4]; s[n] = ($0 ~ /selected/) }
+        END { for (i = 1; i <= n; i++) if (s[i]) {
+            r = 1; for (j = 1; j <= n; j++) if (y[j] > y[i]) r++
+            print r, y[i], y[i] + h[i] } }' "$1"
+}
+last_row_count() { grep -F 'rows for' "$program_log" | tail -1 | sed -E 's/.*: rows for "[^"]*": ([0-9]+),.*/\1/'; }
+
+set_setting window_position '"bottom"'
+begin bottom-with-rows
+since=$(shell_eval 'petProbe.now()')
+show_on 0
+record bottom-empty
+type_text set
+record bottom-rows
+shot launcher-bottom-rows
+a11y tree "$title" >"$OUT/a11y-launcher-bottom-rows.txt" 2>&1
+bottoms=$(painted_bottoms "$since")
+echo "$step: painted $bottoms" >>"$OUT/commands.txt"
+expect "the launcher at bottom has rows after a query" [ "$(height)" -gt 64 ]
+expect "the query line at bottom keeps its place when the rows come" [ "$(line_bottom)" -eq 1668 ]
+expect "each painted frame has the same bottom edge, with and without rows" one_bottom_with_rows "$bottoms"
+expect "the query line is below the rows" \
+    eval "(( \$(entry_y '$OUT/a11y-launcher-bottom-rows.txt') > \$(selected_row '$OUT/a11y-launcher-bottom-rows.txt' | cut -d' ' -f2) ))"
+expect "the best row is next to the query line and selected" \
+    eval "[[ \$(selected_row '$OUT/a11y-launcher-bottom-rows.txt' | cut -d' ' -f1) == 1 ]]"
+keys Up
+a11y tree "$title" >"$OUT/a11y-launcher-bottom-up.txt" 2>&1
+expect "Up selects the row above the best row" \
+    eval "[[ \$(selected_row '$OUT/a11y-launcher-bottom-up.txt' | cut -d' ' -f1) == 2 ]]"
+keys Down
+keys Escape
+sleep 0.5
+
+begin bottom-kept-query
+since=$(shell_eval 'petProbe.now()')
+show_on 0
+record bottom-kept
+bottoms=$(painted_bottoms "$since")
+echo "$step: painted $bottoms" >>"$OUT/commands.txt"
+expect "a show with the kept query opens with rows" [ "$(height)" -gt 64 ]
+expect "a show with the kept query has the query line at its place" [ "$(line_bottom)" -eq 1668 ]
+expect "each painted frame of the show has the same bottom edge" \
+    eval "[[ '$bottoms' =~ \\ bottoms\\ [0-9]+\$ ]]"
+keys Control_L+a BackSpace
+sleep 0.5
+record bottom-cleared
+expect "the query line keeps its place when the rows go" [ "$(line_bottom)" -eq 1668 ]
+expect "the launcher with no rows is collapsed" [ "$(height)" -eq 64 ]
+keys Escape
+sleep 0.5
+
+# More rows than the list shows: the view is at the best row.
+begin bottom-many-rows
+show_on 0
+type_text e
+a11y tree "$title" >"$OUT/a11y-launcher-bottom-many.txt" 2>&1
+shot launcher-bottom-many-rows
+read -r rank top low < <(selected_row "$OUT/a11y-launcher-bottom-many.txt")
+echo "$step: $(last_row_count) rows, the selected row $rank from the bottom at $top..$low, the query line at $(entry_y "$OUT/a11y-launcher-bottom-many.txt")" \
+    >>"$OUT/commands.txt"
+expect "the query e gives more rows than the list shows" [ "$(last_row_count)" -gt 8 ]
+expect "the best row is the lowest row" [ "$rank" == 1 ]
+expect "the best row shows above the query line" \
+    eval "(( $top >= 0 && $low <= \$(entry_y '$OUT/a11y-launcher-bottom-many.txt') ))"
+keys Control_L+a BackSpace Escape
+sleep 0.5
+
+# A move with the rows above, and a pin of that place.
+begin bottom-moved
+show_on 0
+type_text set
+start=$(line_place)
+move_by 300 -200 above
+moved=$(line_place)
+expect "the drag moves the query line at the bottom of the frame" \
+    [ "$moved" == "$((${start%,*} + 300)),$((${start#*,} - 200))" ]
+keys BackSpace BackSpace
+sleep 0.5
+record bottom-moved-fewer-letters
+expect "the moved query line keeps its place when the rows change" [ "$(line_place)" == "$moved" ]
+click_widget "$title" 'push button' 'Open Here from Now On'
+sleep 1
+cp "$config/settings.toml" "$OUT/settings-after-bottom-pin.toml"
+expect "the pin at bottom writes window_position custom" grep -q '^window_position = "custom"' "$config/settings.toml"
+keys Control_L+a BackSpace Escape
+sleep 0.5
+show_on 0
+record bottom-pinned
+expect "after the pin, the query line opens at the pinned place with the rows below it" \
+    [ "$(place | tr ' ' ,)" == "$moved" ]
+keys Escape
+sleep 0.5
+set_setting window_position '"center"'
 
 begin pin
 show_on 0
@@ -311,11 +438,11 @@ expect "the General page has the row Position with Custom" grep -q "Position" "$
 click_widget 'petlauncher Settings' 'combo box' Position
 a11y tree 'petlauncher Settings' >"$OUT/a11y-position-choices.txt" 2>&1
 shell_eval "petProbe.screenshot('$OUT/settings-position-choices.png')" >/dev/null
-choices=$(grep -oE "label '(Top|Upper quarter|Upper third|Center|Custom)'" \
+choices=$(grep -oE "label '(Top|Upper quarter|Upper third|Center|Lower third|Lower quarter|Bottom|Custom)'" \
     "$OUT/a11y-position-choices.txt" | tr '\n' ,)
 echo "the labels of the Position choices: $choices" >>"$OUT/commands.txt"
 expect "the choices of Position go from the top down" \
-    eval "[[ \"$choices\" == *\"label 'Top',label 'Upper quarter',label 'Upper third',label 'Center',label 'Custom',\"* ]]"
+    eval "[[ \"$choices\" == *\"label 'Top',label 'Upper quarter',label 'Upper third',label 'Center',label 'Lower third',label 'Lower quarter',label 'Bottom',label 'Custom',\"* ]]"
 keys Escape
 sleep 0.5
 close_window 'petlauncher Settings'

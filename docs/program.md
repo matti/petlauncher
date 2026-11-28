@@ -40,10 +40,10 @@ The launcher is an `AdwApplicationWindow` with the title `petlauncher`. It has n
 | Subject | Behaviour |
 |---|---|
 | Width | The setting `window_width` (R5, initial value 750). A change of `settings.toml` has effect at once. |
-| Height | 64 pixels with no rows and no notice. With rows, the window grows downward, up to 8 rows. Then the list scrolls. |
+| Height | 64 pixels with no rows and no notice. With rows, the window grows downward, up to 8 rows. Then the list scrolls. Below the center (`lower-third`, `lower-quarter` and `bottom`) the rows and the notices are above the query line, and the window grows upward (ADR 0010). The best row is then next to the query line at the bottom of the list, Up goes to the next row, and the view of a list that scrolls starts at its end. |
 | Move | A press and a drag with the mouse on the free space of the query line or of the notices moves the window: the search icon, the padding and the text of a notice (`GtkWindowHandle`). The entry, the buttons and the rows keep their clicks. The launcher keeps the focus during the move. |
 | Pin | After a move by the owner, a pin button shows beside the gear, with the tooltip "Open Here from Now On". It writes the place to `custom_position` and `window_position = "custom"` ([settings.md](settings.md)), then goes away until the next move. It takes no focus, and the launcher stays. The extension gives the place (ADR 0009). |
-| Position | The GNOME Shell extension moves the window (R11, ADR 0007) to the place of the setting `window_position`. A launcher that the owner moved opens at that place again while the query is kept (ADR 0009). It puts the top of the window where a window of 64 pixels is at the center of the monitor. Thus the query line has the same place for each height. The value 64 is `COLLAPSED_HEIGHT` in `window.rs` and in the extension: change the two together. See [gnome-extension.md](gnome-extension.md). |
+| Position | The GNOME Shell extension moves the window (R11, ADR 0007) to the place of the setting `window_position`. A launcher that the owner moved opens at that place again while the query is kept (ADR 0009). It puts the query line where a window of 64 pixels is at that place. Thus the query line has the same place for each height. With the rows above, the extension moves the window when its height changes (ADR 0010). The value 64 is `COLLAPSED_HEIGHT` in `window.rs` and in the extension: change the two together. See [gnome-extension.md](gnome-extension.md). |
 | Style | libadwaita follows the light or dark style of the system (R17). The program does not set a style, and its CSS uses only the colors of libadwaita. |
 | Long text | A title gets an ellipsis at its end, and a subtitle in its middle. A long text does not make the window wider. |
 | First show | The program prepares the window at its start (`realize`), so that the first show is fast. |
@@ -195,7 +195,7 @@ Environment: GNOME Shell 46.0, GTK 4.14.5, libadwaita 1.5.0, Ubuntu 24.04, relea
 
 After the change of the example names, `2026-11-26-full-after-rename` (3008x1692 and 1920x1200 at scale 1) ran the same steps: 103 checks, 103 pass, all shows of the launcher at the place of the rule, and 20 to 34 ms from `petlauncher toggle` to the first buffer of a show.
 
-After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass.
+After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass. After the rows above the query line below the center (ADR 0010), `2026-11-28-rows-above-program` ran the same steps with the rows below the query line: 103 checks, 103 pass.
 
 `settings-steps.sh` tests the settings window: [settings-window.md](settings-window.md).
 

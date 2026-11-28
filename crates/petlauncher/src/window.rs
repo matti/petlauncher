@@ -26,8 +26,8 @@ use crate::visibility::{Toggle, Visibility};
 pub const TITLE: &str = "petlauncher";
 
 /// The height of the launcher with no rows, in logical pixels. The GNOME
-/// Shell extension puts the top of the launcher where a window of this
-/// height is at the center of the monitor (`COLLAPSED_HEIGHT` in
+/// Shell extension puts the query line where a window of this height is at
+/// the place of the setting `window_position` (`COLLAPSED_HEIGHT` in
 /// `gnome/extension/petlauncher@repo.pet/launcher.js`). Thus the query line
 /// has the same place for each height of the window.
 pub const COLLAPSED_HEIGHT: i32 = 64;
@@ -42,7 +42,10 @@ pub struct LauncherWindow {
     /// The window itself, for the signal handlers of the notices.
     this: Weak<LauncherWindow>,
     window: adw::ApplicationWindow,
+    /// The query line with the notices, the separator and the rows.
     content: gtk::Box,
+    /// The query line and the notices.
+    top: gtk::Box,
     entry: gtk::Entry,
     pin: gtk::Button,
     settings: gtk::Button,
@@ -67,6 +70,11 @@ pub struct LauncherWindow {
     moved_place: Cell<Option<(f64, f64)>>,
     /// Runs when the owner pins the moved place.
     on_pin: RefCell<Option<Box<PinHook>>>,
+    /// ADR 0010: the rows are above the query line in this show.
+    rows_above: Cell<bool>,
+    /// With the rows above: the distance of the view from the end of the
+    /// list, where the best row is.
+    from_end: Cell<f64>,
 }
 
 impl LauncherWindow {
@@ -163,6 +171,7 @@ impl LauncherWindow {
             this: this.clone(),
             window,
             content,
+            top,
             entry,
             pin,
             settings,
@@ -180,6 +189,8 @@ impl LauncherWindow {
             after_hide: RefCell::new(None),
             moved_place: Cell::new(None),
             on_pin: RefCell::new(None),
+            rows_above: Cell::new(false),
+            from_end: Cell::new(0.0),
         });
         this.set_width(this.backend.settings().window_width);
         this.connect_signals();
@@ -200,6 +211,9 @@ impl LauncherWindow {
             .connect_clicked(with(&weak, |this| this.open_settings(None)));
         self.pin
             .connect_clicked(with(&weak, |this| this.pin_clicked()));
+        let adjustment = self.scroller.vadjustment();
+        adjustment.connect_value_changed(with(&weak, |this| this.view_moved()));
+        adjustment.connect_changed(with(&weak, |this| this.list_resized()));
 
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -218,6 +232,7 @@ impl LauncherWindow {
         let weak_rows = weak.clone();
         self.list.connect_row_activated(move |_, row| {
             if let (Some(this), Ok(index)) = (weak_rows.upgrade(), usize::try_from(row.index())) {
+                let index = this.list_index(index);
                 this.model.borrow_mut().select(index);
                 this.press(Key::Enter);
             }
@@ -344,6 +359,7 @@ impl LauncherWindow {
         self.moved_place.set(None);
         self.pin.set_visible(false);
         self.set_width(self.backend.settings().window_width);
+        self.arrange(self.backend.settings().window_position.rows_above());
         let kept = self.backend.window_opened();
         match &kept {
             Some(query) => self.restore(query),
@@ -398,6 +414,100 @@ impl LauncherWindow {
         self.window.set_default_size(width, -1);
     }
 
+    /// ADR 0010: below the center, the rows are above the query line, with
+    /// the best row next to it. Then the parts of the window are in the
+    /// reverse order: the rows, the separator, the notices, the query line.
+    fn arrange(&self, rows_above: bool) {
+        if self.rows_above.replace(rows_above) == rows_above {
+            return;
+        }
+        log::debug(format_args!("rows above the query line {rows_above}"));
+        reverse_children(&self.content);
+        reverse_children(&self.top);
+        if rows_above {
+            self.window.add_css_class("rows-above");
+        } else {
+            self.window.remove_css_class("rows-above");
+        }
+    }
+
+    /// The index in the list of the row at `index` in the model, and the
+    /// reverse. With the rows above, the best row is the last in the list.
+    fn list_index(&self, index: usize) -> usize {
+        if self.rows_above.get() {
+            let count = self.model.borrow().results().rows.len();
+            count.saturating_sub(index + 1)
+        } else {
+            index
+        }
+    }
+
+    /// With the rows above, the view keeps its distance from the end of the
+    /// list when GTK changes the height of the list.
+    fn view_moved(&self) {
+        if self.rows_above.get() {
+            let adjustment = self.scroller.vadjustment();
+            self.from_end
+                .set(adjustment.upper() - adjustment.page_size() - adjustment.value());
+        }
+    }
+
+    fn list_resized(&self) {
+        if !self.rows_above.get() {
+            return;
+        }
+        let adjustment = self.scroller.vadjustment();
+        let from_end = self.from_end.get();
+        let value = adjustment.upper() - adjustment.page_size() - from_end;
+        if (value - adjustment.value()).abs() < 0.5 {
+            return;
+        }
+        adjustment.set_value(value);
+        // A value that GTK clamps to the old height does not change the
+        // place.
+        self.from_end.set(from_end);
+        // GTK changes the adjustment while it allocates the viewport, and
+        // then a new value does not move the rows until the next allocation.
+        if let Some(viewport) = self.scroller.child() {
+            glib::idle_add_local_once(move || viewport.queue_allocate());
+        }
+    }
+
+    /// The place of the view from the end of the list with the best row: the
+    /// start of the list, or the end with the rows above.
+    fn view_place(&self) -> f64 {
+        if self.rows_above.get() {
+            self.from_end.get()
+        } else {
+            self.scroller.vadjustment().value()
+        }
+    }
+
+    fn set_view_place(&self, place: f64) {
+        let adjustment = self.scroller.vadjustment();
+        if !self.rows_above.get() {
+            adjustment.set_value(place);
+        } else if place < 0.5 {
+            // The end of new rows that have no height yet: at the next
+            // allocation GTK clamps this value to the end of the list,
+            // before it places the rows.
+            self.from_end.set(0.0);
+            let end = f64::from(i32::MAX);
+            let page = adjustment.page_size();
+            adjustment.configure(
+                end,
+                0.0,
+                end + page,
+                adjustment.step_increment(),
+                adjustment.page_increment(),
+                page,
+            );
+        } else {
+            self.from_end.set(place);
+            self.list_resized();
+        }
+    }
+
     /// A show with no kept query: the window shows at its collapsed height.
     fn clear(&self) {
         self.model.borrow_mut().clear();
@@ -433,10 +543,10 @@ impl LauncherWindow {
         if arrival == Arrival::Old {
             return;
         }
-        let scroll = self.scroller.vadjustment().value();
+        let place = self.view_place();
         self.show_rows();
         if same_query {
-            self.scroller.vadjustment().set_value(scroll);
+            self.set_view_place(place);
         }
         log::debug(self.rows_line());
         if let Arrival::ShowAndActivate(key) = arrival {
@@ -488,12 +598,14 @@ impl LauncherWindow {
     fn key(&self, intent: Intent) {
         match intent {
             Intent::Activate(key) => self.press(key),
-            Intent::Up => {
-                self.model.borrow_mut().up();
-                self.show_selection();
-            }
-            Intent::Down => {
-                self.model.borrow_mut().down();
+            // With the rows above, the arrow keys go the same way on the
+            // screen: Up goes to the next row, which is higher.
+            Intent::Up | Intent::Down => {
+                if matches!(intent, Intent::Down) != self.rows_above.get() {
+                    self.model.borrow_mut().down();
+                } else {
+                    self.model.borrow_mut().up();
+                }
                 self.show_selection();
             }
             Intent::Hide => self.hide(CloseReason::Escape),
@@ -637,7 +749,12 @@ impl LauncherWindow {
         let has_rows = {
             let model = self.model.borrow();
             for row in &model.results().rows {
-                self.list.append(&rows::row_widget(row));
+                let widget = rows::row_widget(row);
+                if self.rows_above.get() {
+                    self.list.prepend(&widget);
+                } else {
+                    self.list.append(&widget);
+                }
             }
             !model.results().rows.is_empty()
         };
@@ -648,22 +765,30 @@ impl LauncherWindow {
             self.scroller
                 .set_max_content_height(row_height * VISIBLE_ROWS);
         }
-        self.scroller.vadjustment().set_value(0.0);
-        self.show_selection();
+        self.set_view_place(0.0);
+        // The new rows have no place yet, so the list does not scroll to the
+        // selected row.
+        self.select_row();
     }
 
     fn show_selection(&self) {
+        if let Some(row) = self.select_row() {
+            self.scroll_to(&row);
+        }
+    }
+
+    /// Selects the row of the model in the list.
+    fn select_row(&self) -> Option<gtk::ListBoxRow> {
         let selected = self.model.borrow().selected();
         let row = selected
+            .map(|index| self.list_index(index))
             .and_then(|index| i32::try_from(index).ok())
             .and_then(|index| self.list.row_at_index(index));
-        match row {
-            Some(row) => {
-                self.list.select_row(Some(&row));
-                self.scroll_to(&row);
-            }
+        match &row {
+            Some(row) => self.list.select_row(Some(row)),
             None => self.list.unselect_all(),
         }
+        row
     }
 
     /// Scrolls the list so that the row is fully visible.
@@ -679,6 +804,21 @@ impl LauncherWindow {
         } else if bottom > adjustment.value() + adjustment.page_size() {
             adjustment.set_value(bottom - adjustment.page_size());
         }
+    }
+}
+
+/// Puts the children of `container` in the reverse order.
+fn reverse_children(container: &gtk::Box) {
+    let mut children = Vec::new();
+    let mut child = container.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        children.push(widget);
+    }
+    let mut previous: Option<gtk::Widget> = None;
+    for widget in children.into_iter().rev() {
+        container.reorder_child_after(&widget, previous.as_ref());
+        previous = Some(widget);
     }
 }
 

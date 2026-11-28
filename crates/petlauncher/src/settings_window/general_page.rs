@@ -17,11 +17,14 @@ use super::Context;
 /// The choices of the row "Position", in the order of their places on the
 /// screen, from the top down. Custom is last, and it shows only when
 /// `settings.toml` has a pinned place.
-const POSITIONS: [(WindowPosition, &str); 5] = [
+const POSITIONS: [(WindowPosition, &str); 8] = [
     (WindowPosition::Top, "Top"),
     (WindowPosition::UpperQuarter, "Upper quarter"),
     (WindowPosition::UpperThird, "Upper third"),
     (WindowPosition::Center, "Center"),
+    (WindowPosition::LowerThird, "Lower third"),
+    (WindowPosition::LowerQuarter, "Lower quarter"),
+    (WindowPosition::Bottom, "Bottom"),
     (WindowPosition::Custom, "Custom"),
 ];
 

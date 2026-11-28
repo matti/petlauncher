@@ -41,7 +41,7 @@ The program adds these actions to the application, for example with `gio::Simple
 | `settings` | none | none | Show the settings window. |
 | `quit` | none | none | Stop the process, also when "Run in background" is on. |
 | `tray-icon` | none | boolean | The value of the setting `show_tray_icon`. Make the action disabled, so that nobody can activate it. Change its state each time the setting changes, also after a change of `settings.toml` in an editor (R18). |
-| `window-position` | none | `(sdd)` | ADR 0009: the setting `window_position` (`top`, `upper-quarter`, `upper-third`, `center` or `custom`) and the fractions of `custom_position`, `0` when there is none. `custom` with no place gives `center`. Make the action disabled. Change its state after each change of `settings.toml`. |
+| `window-position` | none | `(sdd)` | ADR 0009: the setting `window_position` (`top`, `upper-quarter`, `upper-third`, `center`, `lower-third`, `lower-quarter`, `bottom` or `custom`) and the fractions of `custom_position`, `0` when there is none. `custom` with no place gives `center`. Make the action disabled. Change its state after each change of `settings.toml`. |
 | `launcher-moved` | `(dd)` | none | ADR 0009: the extension calls it after a move of the launcher by the owner, with the place as fractions of the work area of the monitor of the window: the horizontal center of the window and the top of the frame. The program shows the pin button, which writes the place to `settings.toml`. |
 | `kept-query-until` | none | int64 | ADR 0009: the wall-clock time in microseconds since 1970 until which a show of the launcher has the kept query of R9. `0`: no kept query. `-1`: no time limit. Make the action disabled. Change its state after each hide and after each change of `settings.toml`, but not at a show, because the extension reads it at the map. |
 
@@ -76,12 +76,13 @@ gdbus call --session --dest pet.repo.Petlauncher --object-path /pet/repo/Petlaun
 
 1. The extension connects to the signal `map` of `global.window_manager`. GNOME Shell emits it after the first buffer of a window, and before it paints the window for the first time.
 2. In the signal, the extension accepts the window only when its Wayland application ID (`get_wm_class()`) is `pet.repo.Petlauncher` and its title is `petlauncher`.
-3. When the owner moved the launcher in an earlier show, and the state of `kept-query-until` is later than the wall clock (`queryKept`), the extension uses the moved place (`movedPosition` in `launcher.js`, ADR 0009) and continues at step 5. A launcher that goes below the work area at that place moves up. When the show has no kept query, or the query line at the moved place is not fully in a work area, the extension forgets the moved place.
-4. Else it gets the monitor with the pointer (`global.display.get_current_monitor()`) and the work area of that monitor. The work area is the monitor without the top bar. It calculates the top left corner of the frame (`launcherPosition` in `launcher.js`) for the state of `window-position` (`positionSetting`). The top of the frame is the top of a launcher with the collapsed height at the place of the setting: `TOP_MARGIN` (24 pixels) below the top of the work area for `top`, with its center at one quarter of the height for `upper-quarter` and at one third of the height for `upper-third`, at the vertical center for `center`, and at the fraction `y` of the height for `custom`. The frame is at the horizontal center of the work area, or for `custom` its center is at the fraction `x` of the width. A launcher that goes below the work area moves up. The calculation rounds a half pixel down. The frame stays in the work area when it fits; when the window is larger than the work area, the top left corner stays in the work area.
+3. When the owner moved the launcher in an earlier show, and the state of `kept-query-until` is later than the wall clock (`queryKept`), the extension puts the query line at the moved place (`linePosition` in `launcher.js`, ADR 0009) and continues at step 5. A launcher that does not fit at that place moves into the work area. When the show has no kept query, or the query line at the moved place is not fully in a work area, the extension forgets the moved place.
+4. Else it gets the monitor with the pointer (`global.display.get_current_monitor()`) and the work area of that monitor. The work area is the monitor without the top bar. It calculates the top left corner of the frame (`launcherPosition` in `launcher.js`) for the state of `window-position` (`positionSetting`). The query line is where a launcher with the collapsed height is at the place of the setting: `EDGE_MARGIN` (24 pixels) below the top of the work area for `top`, with its center at one quarter, one third, one half, two thirds and three quarters of the height for `upper-quarter`, `upper-third`, `center`, `lower-third` and `lower-quarter`, with its bottom `EDGE_MARGIN` above the bottom of the work area for `bottom`, and at the fraction `y` of the height for `custom`. An unknown name gives `center`. The rows go down from the query line, so the top of the frame is the top of the query line. Below the center, for `lower-third`, `lower-quarter` and `bottom`, the rows go up from the query line, so the bottom of the frame is the bottom of the query line (`rowsAbove`, ADR 0010). The frame is at the horizontal center of the work area, or for `custom` its center is at the fraction `x` of the width. A launcher that does not fit moves into the work area. The calculation rounds a half pixel down. The frame stays in the work area when it fits; when the window is larger than the work area, the top left corner stays in the work area.
 5. It moves the window with `move_frame()`. The size does not change, so Mutter does the move at once.
 6. It activates the window with `Main.activateWindow()`.
+7. While the rows are above the query line, the extension follows the signal `size-changed` of the window. At each change of the height it moves the window, so that the query line keeps its place (`linePosition`). Mutter keeps the top of a window that changes its size.
 
-The extension remembers a move at the signal `grab-op-end` of `global.display`, when the launcher is not at the place that the extension gave it at the map. It then calls `launcher-moved` with the place as fractions of the work area of the monitor of the window (`relativePlace`), and the program shows its pin button. A pinned place opens with the same fractions on each monitor.
+The extension remembers a move at the signal `grab-op-end` of `global.display`, when the query line is not at the place that the extension gave it. It remembers the place of the query line (`queryLine`), at the top of the frame or at its bottom with the rows above, so that the query line stays there when the rows change. It then calls `launcher-moved` with the place of the query line as fractions of the work area of the monitor of the window (`relativePlace`), and the program shows its pin button. A pinned place opens with the same fractions on each monitor.
 
 Why not earlier: at the signal `window-created`, the title and the application ID of a GTK 4 window are still empty (measured, see the test results). GTK sends them after Mutter makes the window.
 
@@ -203,11 +204,11 @@ With the animations on, GNOME plays its open animation: the first frame has an o
 
 The shell logs of all runs have no JavaScript error or warning.
 
-The unit test `test-launcher.js` has 22 tests for the position rules, the moved place, the window rule and the icon rule. All pass.
+The unit test `test-launcher.js` has 31 tests for the position rules, the rows above the query line, the moved place, the window rule and the icon rule. All pass.
 
 #### Moved launcher (ADR 0009)
 
-`test/move-steps.sh` moves the launcher with the virtual pointer: a press on the search icon, five moves, and a release. Each case runs 3 times. Run with the release build on 2026-11-26: 61 checks, 61 pass. A run on 2026-11-27 added the position `upper-quarter` and the order of the choices of Position in the settings window (Top, Upper quarter, Upper third, Center, Custom): 68 checks, 68 pass. The evidence directory of each run is not in the repository. It has `frames.tsv`, `events.json`, the program log and the screenshots `launcher-pin-button.png`, `launcher-pinned-m1.png` and `settings-general-position.png`, and from 2026-11-27 `settings-position-choices.png`.
+`test/move-steps.sh` moves the launcher with the virtual pointer: a press on the search icon, five moves, and a release. Each case runs 3 times. Run with the release build on 2026-11-26: 61 checks, 61 pass. A run on 2026-11-27 added the position `upper-quarter` and the order of the choices of Position in the settings window (Top, Upper quarter, Upper third, Center, Custom): 68 checks, 68 pass. A run on 2026-11-28 added the positions `lower-third`, `lower-quarter` and `bottom`, and the rows above the query line (ADR 0010): 104 checks, 104 pass. The evidence directory of each run is not in the repository. It has `frames.tsv`, `events.json`, the program log and the screenshots `launcher-pin-button.png`, `launcher-pinned-m1.png` and `settings-general-position.png`, and from 2026-11-27 `settings-position-choices.png`. From 2026-11-28 it also has `launcher-bottom-rows.png`, `launcher-bottom-many-rows.png`, the AT-SPI trees of the launcher at `bottom` and `settings-after-bottom-pin.toml`.
 
 | Case | Frame on monitor 0 | Frame on monitor 1 |
 |---|---|---|
@@ -215,6 +216,9 @@ The unit test `test-launcher.js` has 22 tests for the position rules, the moved 
 | `top` | `1129,56` | `3593,24` |
 | `upper-quarter` | `1129,415` | `3593,268` |
 | `upper-third` | `1129,553` | `3593,368` |
+| `lower-third` | `1129,1106` | `3593,768` |
+| `lower-quarter` | `1129,1245` | `3593,868` |
+| `bottom` | `1129,1604` | `3593,1112` |
 | After a move by 300,-200 | `1429,630` | |
 | The next show with the kept query (pointer on monitor 1), and the show after it | `1429,630` | |
 | After the query was cleared, or after the keep time of 2 s | `1129,830` | |
@@ -222,6 +226,13 @@ The unit test `test-launcher.js` has 22 tests for the position rules, the moved 
 | The pin after the move, then a show with no kept query: `custom_position = { x = 0.5997, y = 0.3602 }` | `1429,630` | `3784,432` |
 
 The empty launcher is 750x64. The work areas are `0,32 3008x1660` and `3008,0 1920x1200`. After the pin, the pin button went away and the launcher stayed.
+
+The rows above the query line at `bottom` on monitor 0, where the query line is at y 1604 (the run of 2026-11-28):
+
+- After the query `set`, the frame was `1129,1359 750x309`: its bottom stayed at 1668. The probe recorded each painted frame from the map: the frame heights 64, 309 and 403 (a letter before `set` gave more rows), and one bottom edge of the painted window, 1735. Thus no frame showed the window at a different place. The AT-SPI tree had the query line below the rows and the best row selected as the lowest row. After Up, the second lowest row was selected.
+- A show with the kept query opened at `1129,1359 750x309`, and each painted frame had the bottom edge 1735. After the query was cleared, the frame was `1129,1604 750x64`.
+- The query `e` gave 12 rows, and the list shows 8. The best row was selected and fully visible, directly above the query line (`launcher-bottom-many-rows.png`).
+- A drag by 300,-200 moved the query line from `1129,1604` to `1429,1404`. With fewer letters and more rows, the frame was `1429,1015 750x453`, so the query line stayed at `1429,1404`. The pin wrote `window_position = "custom"`, and the next show with no kept query opened at `1429,1404` with the rows below the query line.
 
 The order of the state and the map: each change of `kept-query-until` came to GNOME Shell 0.9 ms to 1.8 ms after the program set it (21 changes, mean 1.2 ms; the log of the program and the probe use the same monotonic clock). A run with the debug build gave 0.9 ms to 5.0 ms. In these steps each change came 1125 ms or more before the next map of the launcher.
 

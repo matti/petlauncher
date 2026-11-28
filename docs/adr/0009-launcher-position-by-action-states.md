@@ -1,6 +1,6 @@
 # The extension places the launcher by action states of the program
 
-Status: accepted. Extends ADR 0005 with three actions, and ADR 0007 with the setting `window_position` and a launcher that the owner moved.
+Status: accepted. Extends ADR 0005 with three actions, and ADR 0007 with the setting `window_position` and a launcher that the owner moved. ADR 0010 extends it: a moved place is the place of the query line.
 
 The owner can move the launcher with the mouse, select its place in the setting `window_position`, and pin a moved place. On Wayland only the extension knows and sets the place of the window, and only the program knows the settings and whether a show has the kept query of R9. The program gives the extension its decisions as the states of disabled actions, and the extension reads them at `map` from the cache of its action group with no wait. The extension tells the program about a move with a call of an action. Reason: no D-Bus interface of its own (ADR 0005), and each state changes before the next show starts, so the state is correct at the map.
 

@@ -57,6 +57,12 @@ pub enum WindowPosition {
     UpperThird,
     /// The query line at the vertical center of the work area.
     Center,
+    /// The query line at two thirds of the height of the work area.
+    LowerThird,
+    /// The query line at three quarters of the height of the work area.
+    LowerQuarter,
+    /// Above the bottom of the work area.
+    Bottom,
     /// The place in `custom_position`.
     Custom,
 }
@@ -69,8 +75,19 @@ impl WindowPosition {
             Self::UpperQuarter => "upper-quarter",
             Self::UpperThird => "upper-third",
             Self::Center => "center",
+            Self::LowerThird => "lower-third",
+            Self::LowerQuarter => "lower-quarter",
+            Self::Bottom => "bottom",
             Self::Custom => "custom",
         }
+    }
+
+    /// ADR 0010: below the center, the rows of the launcher go up from the
+    /// query line, so that they stay on the screen. `ROWS_ABOVE` in
+    /// `gnome/extension/petlauncher@repo.pet/launcher.js` has the same
+    /// positions: change the two together.
+    pub fn rows_above(self) -> bool {
+        matches!(self, Self::LowerThird | Self::LowerQuarter | Self::Bottom)
     }
 }
 
@@ -252,6 +269,24 @@ pub enum Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn puts_the_rows_above_the_query_line_only_below_the_center() {
+        let positions = [
+            WindowPosition::Top,
+            WindowPosition::UpperQuarter,
+            WindowPosition::UpperThird,
+            WindowPosition::Center,
+            WindowPosition::LowerThird,
+            WindowPosition::LowerQuarter,
+            WindowPosition::Bottom,
+            WindowPosition::Custom,
+        ];
+
+        let above = positions.map(WindowPosition::rows_above);
+
+        assert_eq!(above, [false, false, false, false, true, true, true, false]);
+    }
 
     #[test]
     fn parses_seconds_and_minutes_of_keep_query() {

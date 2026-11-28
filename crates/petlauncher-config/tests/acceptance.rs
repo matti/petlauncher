@@ -134,6 +134,9 @@ fn the_window_position_and_a_pinned_place_go_through_the_file() {
         (WindowPosition::UpperQuarter, "upper-quarter"),
         (WindowPosition::UpperThird, "upper-third"),
         (WindowPosition::Center, "center"),
+        (WindowPosition::LowerThird, "lower-third"),
+        (WindowPosition::LowerQuarter, "lower-quarter"),
+        (WindowPosition::Bottom, "bottom"),
     ] {
         store
             .edit_settings(|editor| editor.set_window_position(position))
@@ -151,7 +154,7 @@ fn the_window_position_and_a_pinned_place_go_through_the_file() {
     let pinned = load_settings(dir.path()).expect("settings");
     let text = fs::read_to_string(ConfigFile::Settings.path_in(dir.path())).expect("read");
 
-    assert_eq!(fixed, [(true, true); 4]);
+    assert_eq!(fixed, [(true, true); 7]);
     assert_eq!(pinned.window_position, WindowPosition::Custom);
     assert_eq!(
         pinned.custom_position,
