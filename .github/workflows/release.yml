@@ -30,6 +30,8 @@ jobs:
         with:
           # The draft has no tag yet; build exactly the commit it is pinned to.
           ref: ${{ inputs.sha }}
+          # Only the upload step gets the write token, not .git/config.
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs zip
       - run: gjs -m gnome/extension/test/test-launcher.js
       - name: Set version-name in metadata.json
