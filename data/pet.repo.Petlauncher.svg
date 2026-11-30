@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Magnifying glass: the dark outline, then the light metal, then the lens. -->
+  <path d="M84 84 110 110" stroke="#3d3d3d" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="54" cy="54" r="48" fill="#3d3d3d"/>
+  <path d="M84 84 110 110" stroke="#c8c4b7" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="54" cy="54" r="41" fill="#c8c4b7"/>
+  <circle cx="54" cy="54" r="34" fill="#ffffff"/>
+  <!-- The letter P is a path, so that it needs no font. -->
+  <path fill="#3d3d3d" fill-rule="evenodd" d="M40 32H57A14.5 14.5 0 0 1 57 61H50V76H40ZM50 41V52H56A5.5 5.5 0 0 0 56 41Z"/>
+</svg>

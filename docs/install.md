@@ -15,11 +15,12 @@ petlauncher installs for one user, with no root. The target is GNOME Shell 46 on
 scripts/install.sh
 ```
 
-The script builds the release binary and installs three items below the prefix `~/.local`:
+The script builds the release binary and installs four items below the prefix `~/.local`:
 
 | Item | Path |
 |---|---|
 | The program | `~/.local/bin/petlauncher` |
+| The icon | `~/.local/share/icons/hicolor/scalable/apps/pet.repo.Petlauncher.svg` |
 | The desktop entry | `~/.local/share/applications/pet.repo.Petlauncher.desktop` |
 | The GNOME Shell extension | `~/.local/share/gnome-shell/extensions/petlauncher@repo.pet` |
 
@@ -58,7 +59,7 @@ The command runs `scripts/install.sh`, then `scripts/restart.sh`. `scripts/resta
 scripts/uninstall.sh
 ```
 
-The script removes the three installed items and the autostart file. It keeps the settings (`~/.config/petlauncher`), the cache (`~/.cache/petlauncher`) and the state (`~/.local/state/petlauncher`). It changes no GNOME settings. Do these steps by hand:
+The script removes the four installed items and the autostart file. It keeps the settings (`~/.config/petlauncher`), the cache (`~/.cache/petlauncher`) and the state (`~/.local/state/petlauncher`). It changes no GNOME settings. Do these steps by hand:
 
 1. Quit petlauncher with its top bar menu.
 2. Disable the extension: `gnome-extensions disable petlauncher@repo.pet`, then log out and log in.

@@ -31,6 +31,7 @@ prefix=$(realpath -m "$prefix")
 
 for path in \
     "$prefix/bin/petlauncher" \
+    "$prefix/share/icons/hicolor/scalable/apps/pet.repo.Petlauncher.svg" \
     "$prefix/share/applications/pet.repo.Petlauncher.desktop" \
     "$prefix/share/gnome-shell/extensions/$uuid" \
     "$config_home/autostart/pet.repo.Petlauncher.desktop"; do

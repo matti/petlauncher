@@ -5,6 +5,7 @@
 #
 # It installs:
 #   DIR/bin/petlauncher                                    the program
+#   DIR/share/icons/hicolor/scalable/apps/pet.repo.Petlauncher.svg  the icon
 #   DIR/share/applications/pet.repo.Petlauncher.desktop    the desktop entry
 #   DIR/share/gnome-shell/extensions/petlauncher@repo.pet  the GNOME Shell extension
 #
@@ -18,7 +19,7 @@ uuid=petlauncher@repo.pet
 prefix=$HOME/.local
 
 usage() {
-    sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -37,12 +38,17 @@ fi
 command -v jq >/dev/null || { echo "install jq first: sudo apt install jq" >&2; exit 2; }
 
 bin=$prefix/bin
+icon=$prefix/share/icons/hicolor/scalable/apps/pet.repo.Petlauncher.svg
 applications=$prefix/share/applications
 extensions=$prefix/share/gnome-shell/extensions
 
 cargo build --release -p petlauncher --manifest-path "$repo/Cargo.toml"
 
 install -D -m 755 "$repo/target/release/petlauncher" "$bin/petlauncher"
+
+install -D -m 644 "$repo/data/pet.repo.Petlauncher.svg" "$icon"
+# A new time of the theme directory makes GNOME read the icons again.
+touch "$prefix/share/icons/hicolor"
 
 mkdir -p "$applications"
 cat >"$applications/pet.repo.Petlauncher.desktop" <<EOF
@@ -51,7 +57,7 @@ Type=Application
 Name=petlauncher
 Comment=Find and start applications, files, calculations and shortcuts
 Exec=$bin/petlauncher
-Icon=system-search
+Icon=pet.repo.Petlauncher
 Terminal=false
 Categories=Utility;
 StartupNotify=false
@@ -72,6 +78,7 @@ fi
 echo
 echo "Installed:"
 echo "  $bin/petlauncher"
+echo "  $icon"
 echo "  $applications/pet.repo.Petlauncher.desktop"
 echo "  $extensions/$uuid"
 echo
