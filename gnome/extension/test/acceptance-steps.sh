@@ -372,6 +372,33 @@ query 'rektangel 789'
 keys Tab Return
 expect "Tab keeps the argument" launches.log launched "browser | https://github.com/pre/rektangel/pull/789"
 
+# ---------------------------------------------------------------- R23
+
+begin R23.1
+query 'rektangel 12 34'
+keys Control_L+w
+expect "Ctrl+W removes the last word" "$log_file" rows_have 'rows for "rektangel 12 ": 1, '
+keys Control_L+w
+expect "Ctrl+W again removes the word before it" "$log_file" rows_have 'rows for "rektangel ": 1, '
+keys Control_L+w
+expect "Ctrl+W on the last word gives an empty query" "$log_file" rows_have 'rows for "": 0, '
+expect "the launcher stays after Ctrl+W" state launcher_visible
+
+begin R23.2
+query 'rektangel 12 34'
+keys Left Left Left Control_L+w
+expect "Ctrl+W keeps the text after the cursor" "$log_file" rows_have 'rows for "rektangel  34": 1, '
+
+begin R23.3
+query '~/lolcat-output/image'
+keys Control_L+w
+expect "Ctrl+W removes the last part of a path" "$log_file" rows_have 'rows for "~/lolcat-output/": '
+
+begin R23.4
+query 'rektangel 12 34'
+keys Control_L+a Control_L+w
+expect "Ctrl+W removes the selected text" "$log_file" rows_have 'rows for "": 0, '
+
 # ------------------------------------------------------- R3 applications off
 
 set_setting include_applications false

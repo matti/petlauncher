@@ -15,6 +15,8 @@ pub enum Intent {
     Hide,
     /// Tab: complete the query with the selected row.
     Complete,
+    /// Ctrl+W: delete the word before the cursor, as Ctrl+Backspace does.
+    DeleteWord,
     /// Ctrl+comma: open the settings window, as in many GNOME applications.
     Settings,
 }
@@ -50,6 +52,10 @@ pub fn intent(keyval: gdk::Key, state: gdk::ModifierType) -> Option<Intent> {
         gdk::Key::Down | gdk::Key::KP_Down if none => Some(Intent::Down),
         gdk::Key::Escape if none => Some(Intent::Hide),
         gdk::Key::Tab if none => Some(Intent::Complete),
+        // With Caps Lock the key is W.
+        gdk::Key::w | gdk::Key::W if modifiers == gdk::ModifierType::CONTROL_MASK => {
+            Some(Intent::DeleteWord)
+        }
         gdk::Key::comma if modifiers == gdk::ModifierType::CONTROL_MASK => Some(Intent::Settings),
         _ => None,
     }
@@ -125,6 +131,19 @@ mod tests {
     fn escape_hides_and_tab_completes() {
         assert_eq!(intent(gdk::Key::Escape, M::empty()), Some(Intent::Hide));
         assert_eq!(intent(gdk::Key::Tab, M::empty()), Some(Intent::Complete));
+    }
+
+    #[test]
+    fn ctrl_w_deletes_a_word_and_w_is_text() {
+        let caps_lock = M::LOCK_MASK | M::CONTROL_MASK;
+
+        assert_eq!(
+            intent(gdk::Key::w, M::CONTROL_MASK),
+            Some(Intent::DeleteWord)
+        );
+        assert_eq!(intent(gdk::Key::W, caps_lock), Some(Intent::DeleteWord));
+        assert_eq!(intent(gdk::Key::w, M::empty()), None);
+        assert_eq!(intent(gdk::Key::W, M::CONTROL_MASK | M::SHIFT_MASK), None);
     }
 
     #[test]

@@ -58,6 +58,7 @@ The launcher is an `AdwApplicationWindow` with the title `petlauncher`. It has n
 | Escape | Hides the window. The query is kept (R9). |
 | Ctrl+comma | Hides the window as Escape does, and shows the settings window. |
 | Tab | Completes the query with the selected row: the keyword of a shortcut and a space (R22), or a directory of the path mode. On other rows Tab does nothing. |
+| Ctrl+W | Deletes the word before the cursor, as Ctrl+Backspace does. With selected text, it deletes the selected text. |
 | All other keys | Go to the query line. |
 
 A click on a row is Enter on that row.
@@ -195,7 +196,7 @@ Environment: GNOME Shell 46.0, GTK 4.14.5, libadwaita 1.5.0, Ubuntu 24.04, relea
 
 After the change of the example names, `2026-11-26-full-after-rename` (3008x1692 and 1920x1200 at scale 1) ran the same steps: 103 checks, 103 pass, all shows of the launcher at the place of the rule, and 20 to 34 ms from `petlauncher toggle` to the first buffer of a show.
 
-After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass. After the rows above the query line below the center (ADR 0010), `2026-11-28-rows-above-program` ran the same steps with the rows below the query line: 103 checks, 103 pass. After the completion of a keyword, `2026-11-30-keyword-completion-program` ran these steps and R22 steps 1 to 3: 109 checks, 109 pass. In R22 step 2 all keys came with no pause, and the program log shows no rows for `rek` before the query `rektangel `.
+After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass. After the rows above the query line below the center (ADR 0010), `2026-11-28-rows-above-program` ran the same steps with the rows below the query line: 103 checks, 103 pass. After the completion of a keyword, `2026-11-30-keyword-completion-program` ran these steps and R22 steps 1 to 3: 109 checks, 109 pass. In R22 step 2 all keys came with no pause, and the program log shows no rows for `rek` before the query `rektangel `. With Ctrl+W, `2026-11-30-ctrl-w-program` ran these steps and R23 steps 1 to 4: 116 checks, 116 pass.
 
 `settings-steps.sh` tests the settings window: [settings-window.md](settings-window.md).
 

@@ -614,6 +614,7 @@ impl LauncherWindow {
                 self.open_settings(None);
             }
             Intent::Complete => self.complete(),
+            Intent::DeleteWord => self.delete_word(),
         }
     }
 
@@ -748,6 +749,13 @@ impl LauncherWindow {
             self.notice_box.append(&line);
         }
         self.notice_box.set_visible(!lines.is_empty());
+    }
+
+    /// The key binding of Ctrl+Backspace in GTK emits the same signal.
+    fn delete_word(&self) {
+        if let Some(text) = self.entry.delegate().and_downcast::<gtk::Text>() {
+            text.emit_delete_from_cursor(gtk::DeleteType::WordEnds, -1);
+        }
     }
 
     fn set_query(&self, text: &str) {
