@@ -10,7 +10,7 @@ All public data types are `Send`, `Clone` and have no lifetimes, so the user int
 
 | Type | Purpose |
 |---|---|
-| `Row` | One row: `kind`, `title`, `subtitle`, `icon`, `local_file` and the `enter` action. |
+| `Row` | One row: `kind`, `title`, `subtitle`, `icon`, `local_file`, the `enter` action, and the `completion`: the query that Tab puts in the query line. |
 | `RowKind` | `Calculation`, `Time`, `Application`, `SystemCommand`, `SettingsPage`, `Shortcut`, `File`, `Directory`, `Dictionary`. |
 | `Icon` | `None`, a theme icon `Name`, an image `Path`, or `ForFile`: the icon of the content type of a file, which the user interface gets from GIO. |
 | `Action` | What the program does. See the table below. |
@@ -128,7 +128,7 @@ A keyword with no argument is a general search. Thus `f` and `d` alone show the 
 
 The rows come in this order:
 
-1. The shortcuts whose keyword is the full query, with no argument. Thus `rektangel` gives the `rektangel` row first (R7 step 2).
+1. The shortcuts whose keyword starts with the query, with no argument (R22). A keyword that is the full query comes first, then the order of `shortcuts.toml`. Thus `rek` and `rektangel` give the `rektangel` row first (R7 step 2). The comparison ignores letter case, and the name of the shortcut has no effect.
 2. `Slot::Calculator`, then `Slot::Time`.
 3. The rows of `Slot::Applications`, `Slot::SystemCommands` and `Slot::SettingsPages` whose title matches the query with `match_rank`: the title or a word of the title starts with the query. The applications are not asked when "Include applications in search" is off (R3).
 4. The other rows of the same three slots. They match only in other text, for example inside a word or in a keyword.
@@ -137,6 +137,8 @@ The rows come in this order:
 In steps 3 and 4 the rows keep the order of the slots, and in each slot the order of the provider. Reason: the search of the applications also finds a text inside a word, so `lock` finds Clocks. Without step 4, Clocks comes before the system command Lock, and Enter starts Clocks.
 
 The first row is selected at the start.
+
+A shortcut that step 1 finds is a match. Thus the rows of step 5 do not show for the start of a keyword.
 
 ## Shortcut rows
 
@@ -150,6 +152,12 @@ The first row is selected at the start.
 A command that starts with `http://` or `https://` is a URL, and gives `OpenUrl` with the `browser` of the shortcut (R12). In a URL, the argument is percent-encoded: all bytes except the letters, the digits and `-._~/` become `%XX`. Thus a space, `&` or `#` in a search text does not change the URL.
 
 All other commands are scripts, and give `RunScript`. In a script, `%s` becomes the argument with no change, and the argument is also `$1`. Use `"$1"` in a script when the argument can contain shell characters.
+
+### Completion of a keyword
+
+A row of step 1 of the general search has the `completion` `<keyword> `, with a space at its end. Thus `rek`, Tab, `123` gives the query `rektangel 123` (R22). Enter on this row does the same as Enter after the full keyword. A row with an argument has no completion, so Tab does not remove the argument.
+
+`Engine::completion(query, shortcuts)` gives the completion of the first row with no search. It asks no provider and reads no file, so the user interface can call it on the GTK main thread. The user interface uses it for a Tab that comes before the results of the query.
 
 The `icon` of a shortcut is a file when it starts with `/` or `~/`, else a name in the icon theme.
 

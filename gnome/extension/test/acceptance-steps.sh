@@ -342,6 +342,36 @@ for time_query in 'time now in new york' '17:00 in las vegas' '6am in helsinki';
     hide_launcher
 done
 
+# ---------------------------------------------------------------- R22
+
+begin R22.1
+query 'rek'
+expect "the start of the keyword gives the shortcut first" "$log_file" \
+    rows_have ', selected Some(0): Rektangel pull request'
+shot keyword-suggestion
+keys Tab
+sleep 0.4
+shot keyword-completed
+expect "the launcher stays after Tab" state launcher_visible
+type_text '123'
+keys Return
+expect "the browser opens the pull request" launches.log launched "browser | https://github.com/pre/rektangel/pull/123"
+
+# One call sends all keys with no pause, so Tab comes before the results.
+begin R22.2
+open_launcher
+keys r e k Tab 4 5 6
+sleep 0.8
+expect "the characters after a fast Tab are the argument" "$log_file" \
+    rows_have 'rows for "rektangel 456": 1, '
+keys Return
+expect "the browser opens the pull request" launches.log launched "browser | https://github.com/pre/rektangel/pull/456"
+
+begin R22.3
+query 'rektangel 789'
+keys Tab Return
+expect "Tab keeps the argument" launches.log launched "browser | https://github.com/pre/rektangel/pull/789"
+
 # ------------------------------------------------------- R3 applications off
 
 set_setting include_applications false

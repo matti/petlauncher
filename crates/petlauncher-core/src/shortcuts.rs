@@ -1,4 +1,4 @@
-//! The rows of the shortcuts (R6, R7, R12).
+//! The rows of the shortcuts (R6, R7, R12, R22).
 
 use std::path::Path;
 
@@ -24,6 +24,42 @@ pub(crate) fn keyword_rows(
         .filter(|shortcut| same_keyword(keyword, &shortcut.keyword))
         .map(|shortcut| shortcut_row(shortcut, argument, home))
         .collect()
+}
+
+/// One row with no argument for each shortcut of `suggested`.
+pub(crate) fn suggestion_rows(shortcuts: &[Shortcut], text: &str, home: &Path) -> Vec<Row> {
+    suggested(shortcuts, text)
+        .into_iter()
+        .map(|shortcut| shortcut_row(shortcut, "", home).with_completion(keyword_query(shortcut)))
+        .collect()
+}
+
+/// The completion of the first row of `suggestion_rows`.
+pub(crate) fn first_completion(shortcuts: &[Shortcut], text: &str) -> Option<String> {
+    suggested(shortcuts, text)
+        .first()
+        .map(|shortcut| keyword_query(shortcut))
+}
+
+/// The shortcuts whose keyword starts with the text (R22). A keyword that is
+/// the full text comes first. The comparison ignores letter case. An empty
+/// text suggests nothing.
+fn suggested<'a>(shortcuts: &'a [Shortcut], text: &str) -> Vec<&'a Shortcut> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let typed = text.to_lowercase();
+    let mut found: Vec<&Shortcut> = shortcuts
+        .iter()
+        .filter(|shortcut| shortcut.keyword.to_lowercase().starts_with(&typed))
+        .collect();
+    found.sort_by_key(|shortcut| !same_keyword(text, &shortcut.keyword));
+    found
+}
+
+/// The query that is ready for the argument of the shortcut.
+fn keyword_query(shortcut: &Shortcut) -> String {
+    format!("{} ", shortcut.keyword)
 }
 
 /// The fallback rows of R6: each shortcut with `is_default_search`, with

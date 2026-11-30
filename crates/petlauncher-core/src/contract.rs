@@ -17,6 +17,9 @@ pub struct Row {
     pub local_file: Option<PathBuf>,
     /// The primary function of the row. Enter does it.
     pub enter: Action,
+    /// The query that Tab puts in the query line (R22). `None`: Tab does
+    /// what Enter does when `enter` is `SetQuery`, else nothing.
+    pub completion: Option<String>,
 }
 
 impl Row {
@@ -29,6 +32,7 @@ impl Row {
             icon: Icon::None,
             local_file: None,
             enter,
+            completion: None,
         }
     }
 
@@ -44,6 +48,11 @@ impl Row {
 
     pub fn with_local_file(mut self, path: impl Into<PathBuf>) -> Self {
         self.local_file = Some(path.into());
+        self
+    }
+
+    pub fn with_completion(mut self, query: impl Into<String>) -> Self {
+        self.completion = Some(query.into());
         self
     }
 }

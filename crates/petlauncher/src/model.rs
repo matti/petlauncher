@@ -93,8 +93,13 @@ impl LauncherModel {
         }
     }
 
+    /// True when the rows are for the query text, not for an older text.
+    pub fn is_current(&self) -> bool {
+        self.results.query == self.text
+    }
+
     pub fn press(&mut self, key: Key) -> Press {
-        if self.results.query == self.text {
+        if self.is_current() {
             Press::Now
         } else {
             self.pending = Some(key);
@@ -114,14 +119,18 @@ impl LauncherModel {
         self.selection.select(index);
     }
 
-    /// The text for Tab: the new query of the selected row, when Enter on it
-    /// changes the query. For a directory row of the path mode this is the
-    /// path of the directory.
+    /// The text for Tab on the selected row: the completion of the row, for
+    /// example the keyword of a shortcut, or the new query when Enter on the
+    /// row changes the query. For a directory row of the path mode this is
+    /// the path of the directory.
     pub fn completion(&self) -> Option<&str> {
+        if !self.is_current() {
+            return None;
+        }
         let row = self.results.rows.get(self.selected()?)?;
         match &row.enter {
-            Action::SetQuery(text) if self.results.query == self.text => Some(text),
-            _ => None,
+            Action::SetQuery(text) => Some(text),
+            _ => row.completion.as_deref(),
         }
     }
 }
@@ -349,6 +358,36 @@ mod tests {
 
         assert_eq!(with_no_selection, None);
         assert_eq!(model.completion(), Some("~/d/sub/"));
+    }
+
+    #[test]
+    fn tab_completes_the_keyword_of_the_selected_shortcut() {
+        let shortcut = |keyword: &str| {
+            Row::new(RowKind::Shortcut, keyword, Action::Nothing)
+                .with_completion(format!("{keyword} "))
+        };
+        let mut model = model_with(Results {
+            query: "b".to_owned(),
+            mode: Mode::General,
+            rows: vec![shortcut("bloom"), shortcut("beacon")],
+            selected: Some(0),
+            typed_path: None,
+        });
+        let at_start = model.completion().map(str::to_owned);
+        model.down();
+
+        assert_eq!(at_start.as_deref(), Some("bloom "));
+        assert_eq!(model.completion(), Some("beacon "));
+    }
+
+    #[test]
+    fn the_rows_are_current_when_they_are_for_the_text() {
+        let mut model = model_with(directory_results("~/d/"));
+        let with_results = model.is_current();
+        model.set_text("~/d/x");
+
+        assert!(with_results);
+        assert!(!model.is_current());
     }
 
     #[test]

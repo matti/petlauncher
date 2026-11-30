@@ -57,12 +57,12 @@ The launcher is an `AdwApplicationWindow` with the title `petlauncher`. It has n
 | Up | Selects the row above. On the first row, Up removes the selection again when the results started with no selected row. Else the first row stays selected. The selection does not wrap at the ends of the list. |
 | Escape | Hides the window. The query is kept (R9). |
 | Ctrl+comma | Hides the window as Escape does, and shows the settings window. |
-| Tab | When Enter on the selected row changes the query, Tab does the same. Thus Tab completes a directory of the path mode. On other rows Tab does nothing. |
+| Tab | Completes the query with the selected row: the keyword of a shortcut and a space (R22), or a directory of the path mode. On other rows Tab does nothing. |
 | All other keys | Go to the query line. |
 
 A click on a row is Enter on that row.
 
-When the owner presses Enter before the results of the text came, the key waits for these results. Thus Enter acts on the text that the owner typed, not on the rows of an older text.
+When the owner presses Enter before the results of the text came, the key waits for these results. Thus Enter acts on the text that the owner typed, not on the rows of an older text. Tab does not wait, because the next typed characters must come after the completed keyword. Before the results came, Tab completes the first shortcut whose keyword starts with the text.
 
 When the `Launcher` reports an update, for example the end of a scan of the file index, new applications or a changed settings file, the program searches the query again. The selected row stays selected when it is still in the new rows, and the list keeps its scroll position.
 
@@ -195,7 +195,7 @@ Environment: GNOME Shell 46.0, GTK 4.14.5, libadwaita 1.5.0, Ubuntu 24.04, relea
 
 After the change of the example names, `2026-11-26-full-after-rename` (3008x1692 and 1920x1200 at scale 1) ran the same steps: 103 checks, 103 pass, all shows of the launcher at the place of the rule, and 20 to 34 ms from `petlauncher toggle` to the first buffer of a show.
 
-After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass. After the rows above the query line below the center (ADR 0010), `2026-11-28-rows-above-program` ran the same steps with the rows below the query line: 103 checks, 103 pass.
+After the gear, the drag area of `GtkWindowHandle`, the separate search icon and the show with `set_visible(true)`, `2026-11-26-settings-nav/final-program` (3008x1692 and 1920x1200 at scale 1, release build) ran the same steps: 103 checks, 103 pass. After the rows above the query line below the center (ADR 0010), `2026-11-28-rows-above-program` ran the same steps with the rows below the query line: 103 checks, 103 pass. After the completion of a keyword, `2026-11-30-keyword-completion-program` ran these steps and R22 steps 1 to 3: 109 checks, 109 pass. In R22 step 2 all keys came with no pause, and the program log shows no rows for `rek` before the query `rektangel `.
 
 `settings-steps.sh` tests the settings window: [settings-window.md](settings-window.md).
 

@@ -158,6 +158,7 @@ fn a_changed_shortcut_is_in_the_next_search() {
         .unwrap();
 
     assert_eq!(launcher.shortcuts().len(), 1);
+    assert_eq!(launcher.completion("p").as_deref(), Some("pr "));
     let results = search(&launcher, "pr 7");
     assert_eq!(results.mode, Mode::Shortcut);
     assert_eq!(results.rows[0].kind, RowKind::Shortcut);

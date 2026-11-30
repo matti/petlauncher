@@ -355,6 +355,12 @@ impl Launcher {
             .search(query, &snapshot.settings, &snapshot.shortcuts, cancel)
     }
 
+    /// The completion of the first row of the query, with no search. See
+    /// [`Engine::completion`]. The user interface can call it on its thread.
+    pub fn completion(&self, query: &str) -> Option<String> {
+        self.shared.engine.completion(query, &self.shortcuts())
+    }
+
     /// What `key` does on the `selected` row. See `petlauncher_core::activate`.
     /// The program executes the action, then calls [`Launcher::executed`].
     pub fn activate(&self, results: &Results, selected: Option<usize>, key: Key) -> Outcome {

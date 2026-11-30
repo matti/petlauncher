@@ -613,12 +613,7 @@ impl LauncherWindow {
                 log::debug("Ctrl+comma: settings window");
                 self.open_settings(None);
             }
-            Intent::Complete => {
-                let completion = self.model.borrow().completion().map(str::to_owned);
-                if let Some(text) = completion {
-                    self.set_query(&text);
-                }
-            }
+            Intent::Complete => self.complete(),
         }
     }
 
@@ -634,6 +629,22 @@ impl LauncherWindow {
                 Some(&page.name().to_variant()),
             ),
         };
+    }
+
+    /// Tab does not wait for the results of the text, as Enter does: the
+    /// next typed characters must come after the completed keyword.
+    fn complete(&self) {
+        let completion = {
+            let model = self.model.borrow();
+            if model.is_current() {
+                model.completion().map(str::to_owned)
+            } else {
+                self.backend.completion(model.text())
+            }
+        };
+        if let Some(text) = completion {
+            self.set_query(&text);
+        }
     }
 
     fn press(&self, key: Key) {

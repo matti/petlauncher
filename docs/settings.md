@@ -104,7 +104,7 @@ order of the shortcuts.
 | Key | Meaning | Initial value |
 |---|---|---|
 | `name` | The text of the row. | `""` |
-| `keyword` | The word that starts the shortcut. The query `jira 123` gives the argument `123`. | `""` |
+| `keyword` | The word that starts the shortcut. The query `jira 123` gives the argument `123`. The start of the keyword, for example `ji`, shows the shortcut first, and Tab completes the keyword. | `""` |
 | `cmd` | A URL or a script. `%s` becomes the argument. A URL opens in the browser. Other text runs as a script, and the script also gets the argument as `$1`. | `""` |
 | `cmd_without_argument` | The URL or the script for a query with no argument. Empty: `run_without_argument` decides. | `""` |
 | `run_without_argument` | `true`: a query with no argument runs `cmd`. `false`: the shortcut needs an argument, and Enter with no argument does nothing. | `false` |

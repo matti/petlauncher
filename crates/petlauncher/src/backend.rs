@@ -119,6 +119,12 @@ impl Backend {
         self.worker.borrow_mut().search(query);
     }
 
+    /// The completion of the first row of the query, for a Tab before the
+    /// results of the query come (R22).
+    pub fn completion(&self, query: &str) -> Option<String> {
+        self.launcher.completion(query)
+    }
+
     pub fn activate(&self, results: &Results, selected: Option<usize>, key: Key) -> Outcome {
         self.launcher.activate(results, selected, key)
     }

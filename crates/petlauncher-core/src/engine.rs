@@ -94,6 +94,16 @@ impl Engine {
         results(query, Mode::General, rows)
     }
 
+    /// Gives the completion of the first row that `search` gives for the
+    /// query (R22). It asks no provider and reads no file, so the user
+    /// interface can call it before the results of the query come.
+    pub fn completion(&self, query: &str, shortcuts: &[Shortcut]) -> Option<String> {
+        if path_mode::parse(query, &self.home).is_some() {
+            return None;
+        }
+        shortcuts::first_completion(shortcuts, query.trim())
+    }
+
     fn general_rows(
         &self,
         text: &str,
@@ -101,7 +111,7 @@ impl Engine {
         shortcuts: &[Shortcut],
         cancel: &CancelToken,
     ) -> Vec<Row> {
-        let mut rows = shortcuts::keyword_rows(shortcuts, text, "", &self.home);
+        let mut rows = shortcuts::suggestion_rows(shortcuts, text, &self.home);
         for slot in ANSWER_SLOTS {
             rows.extend(self.slot_rows(slot, text, settings, cancel));
         }
