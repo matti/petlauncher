@@ -1,8 +1,12 @@
-# Packs petlauncher@repo.pet.zip for a DRAFT release. scripts/release-github
-# creates a draft pinned to HEAD with generated notes and dispatches this
-# workflow, which tests the extension, packs the zip with the release version in
-# version-name and attaches the zip to the draft. The same zip goes to
-# extensions.gnome.org. Publishing the reviewed draft creates the tag.
+# Builds the files of a DRAFT release. scripts/release-github creates a draft
+# pinned to HEAD with generated notes and dispatches this workflow, which tests
+# the extension, builds the program and attaches two files to the draft:
+#   petlauncher-X.Y.Z-linux-x86_64.tar.gz  the built program, the extension and
+#                                          scripts/install.sh: what users install
+#   petlauncher@repo.pet.zip               only the extension, for
+#                                          extensions.gnome.org
+# Both have the release version in version-name. Publishing the reviewed draft
+# creates the tag.
 name: release
 
 on:
@@ -32,7 +36,7 @@ jobs:
           ref: ${{ inputs.sha }}
           # Only the upload step gets the write token, not .git/config.
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs zip
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs zip libgtk-4-dev libadwaita-1-dev
       - run: gjs -m gnome/extension/test/test-launcher.js
       - name: Set version-name in metadata.json
         run: |
@@ -42,8 +46,21 @@ jobs:
         run: |
           (cd "$EXTENSION" && zip -r -X "$GITHUB_WORKSPACE/petlauncher@repo.pet.zip" .)
           zip -j -X petlauncher@repo.pet.zip LICENSE
-      - name: Attach the zip to the draft
+      - run: cargo build --release -p petlauncher
+      - name: Pack the tarball
+        # scripts/install.sh installs bin/petlauncher when there is no Cargo.toml.
+        run: |
+          dir="petlauncher-${TAG#v}"
+          mkdir -p "$dir/bin" "$dir/gnome/extension" "$dir/scripts"
+          cp target/release/petlauncher "$dir/bin/"
+          cp scripts/install.sh scripts/uninstall.sh scripts/restart.sh "$dir/scripts/"
+          cp -r "$EXTENSION" "$dir/gnome/extension/"
+          cp -r data LICENSE "$dir/"
+          "$dir/scripts/install.sh" --prefix "$RUNNER_TEMP/prefix"
+          "$RUNNER_TEMP/prefix/bin/petlauncher" --version
+          tar -czf "$dir-linux-x86_64.tar.gz" "$dir"
+      - name: Attach the files to the draft
         env:
           GH_TOKEN: ${{ github.token }}
         # gh resolves drafts by tag name (falls back to the release list).
-        run: gh release upload "$TAG" petlauncher@repo.pet.zip --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" petlauncher-*-linux-x86_64.tar.gz petlauncher@repo.pet.zip --repo "$GITHUB_REPOSITORY" --clobber

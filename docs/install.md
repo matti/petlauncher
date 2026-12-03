@@ -2,20 +2,37 @@
 
 petlauncher installs for one user, with no root. The target is GNOME Shell 46 on Wayland (Ubuntu 24.04).
 
-## Requirements
+## Install a release
+
+Requirements: Ubuntu 24.04 on x86_64 with GNOME Shell 46. The extension of petlauncher is for this version only. The program uses GTK 4.14 and libadwaita 1.5 (the packages `libgtk-4-1` and `libadwaita-1-0`), which the Ubuntu desktop has.
+
+Download `petlauncher-X.Y.Z-linux-x86_64.tar.gz` from https://github.com/pre/petlauncher/releases, then:
+
+```sh
+tar -xf petlauncher-X.Y.Z-linux-x86_64.tar.gz
+petlauncher-X.Y.Z/scripts/install.sh
+```
+
+The archive has the built program, so the script builds nothing.
+
+## Install from the source code
+
+Requirements:
 
 - Rust and cargo.
 - The packages `libgtk-4-dev` and `libadwaita-1-dev` (GTK 4.14 and libadwaita 1.5).
 - The package `jq`. The script writes the version of the extension with it.
-- GNOME Shell 46. The extension of petlauncher is for this version only.
-
-## Install
+- GNOME Shell 46.
 
 ```sh
 scripts/install.sh
 ```
 
-The script builds the release binary and installs four items below the prefix `~/.local`:
+In a git checkout the script builds the release binary first.
+
+## Installed items
+
+The script installs four items below the prefix `~/.local`:
 
 | Item | Path |
 |---|---|
@@ -26,7 +43,7 @@ The script builds the release binary and installs four items below the prefix `~
 
 `scripts/install.sh --prefix DIR` installs below a different prefix, for example a directory below `$HOME/tmp` for a test. The prefix must have no spaces.
 
-From a git checkout, the script writes `git-<commit>` to `version-name` in the `metadata.json` of the installed extension. The extension apps show it as the version. A release zip has the release version there, see [release.md](release.md). GNOME Shell reads `metadata.json` at login, so a new version shows after the next login.
+From a git checkout, the script writes `git-<commit>` to `version-name` in the `metadata.json` of the installed extension. The extension apps show it as the version. The files of a release have the release version there, see [release.md](release.md). GNOME Shell reads `metadata.json` at login, so a new version shows after the next login.
 
 The script changes no settings. Do these steps by hand after it:
 
@@ -48,10 +65,10 @@ The command `petlauncher toggle` of the global key needs `~/.local/bin` in the `
 ## Update
 
 ```sh
-just install-replace
+scripts/install.sh && scripts/restart.sh
 ```
 
-The command runs `scripts/install.sh`, then `scripts/restart.sh`. `scripts/restart.sh` stops the running petlauncher (`gapplication action pet.repo.Petlauncher quit`) and waits until it stops. Then it starts `~/.local/bin/petlauncher --hidden`, as at login. The new program writes its log to the journal with the name `pet.repo.Petlauncher.desktop`, as at login. With "Run in background" off, the new program stops at once, and the script gives an error. A change of the extension has effect after the next log in.
+In a git checkout, `just install-replace` runs the same two scripts. For a release, run them from the directory of the new archive. `scripts/restart.sh` stops the running petlauncher (`gapplication action pet.repo.Petlauncher quit`) and waits until it stops. Then it starts `~/.local/bin/petlauncher --hidden`, as at login. The new program writes its log to the journal with the name `pet.repo.Petlauncher.desktop`, as at login. With "Run in background" off, the new program stops at once, and the script gives an error. A change of the extension has effect after the next log in.
 
 ## Uninstall
 

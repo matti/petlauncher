@@ -2,10 +2,11 @@
 # Creates a DRAFT GitHub release pinned to the current HEAD, with release notes
 # generated from conventional commits since the previous v* tag (grouped into
 # Features / Fixes / Tests / Chores / Other), then dispatches
-# .github/workflows/release.yml to test the extension, pack
-# petlauncher@repo.pet.zip and attach it to the draft. The script then waits for
-# the build (elapsed-time counter) and opens the draft in the browser: review
-# and press "Publish release": publishing creates the tag. Upload the same zip
+# .github/workflows/release.yml to test the extension, build the program and
+# attach petlauncher-X.Y.Z-linux-x86_64.tar.gz (what users install) and
+# petlauncher@repo.pet.zip (the extension only) to the draft. The script then
+# waits for the build (elapsed-time counter) and opens the draft in the browser:
+# review and press "Publish release": publishing creates the tag. Upload the zip
 # to extensions.gnome.org.
 #
 # Usage: scripts/release-github <version-tag>|major|minor|patch [--dry-run]
@@ -73,7 +74,8 @@ RANGE="${PREV_TAG:+$PREV_TAG..}HEAD"
 SUBJECTS="$(git log --no-merges --pretty='%s' "$RANGE")"
 [[ -n "$SUBJECTS" ]] || { echo "no new commits since ${PREV_TAG:-start}; nothing to release" >&2; exit 1; }
 
-NOTES="Install the program and the extension from the source code of this release with \`just install\`, see docs/install.md. The file \`petlauncher@repo.pet.zip\` is only the GNOME Shell extension, for extensions.gnome.org. The extension needs the petlauncher program."$'\n\n'
+DIR="petlauncher-${VERSION#v}"
+NOTES="Install on Ubuntu 24.04 (GNOME Shell 46, x86_64): download \`$DIR-linux-x86_64.tar.gz\`, run \`tar -xf $DIR-linux-x86_64.tar.gz && $DIR/scripts/install.sh\`, log out and in, then run \`gnome-extensions enable petlauncher@repo.pet\`. The file \`petlauncher@repo.pet.zip\` is only the GNOME Shell extension, for extensions.gnome.org. It does not contain the program."$'\n\n'
 section() { # append a "## title" section with subjects matching the prefix regex
   local title="$1" re="$2" body
   body="$(grep -E "$re" <<<"$SUBJECTS" | sed -E 's/^[a-z]+(\([^)]*\))?!?: */- /' || true)"
@@ -135,7 +137,7 @@ Draft release (invisible to others until published):
   Release:  $URL
   Build:    $RUN_URL
 
-Waiting for the build to attach petlauncher@repo.pet.zip to the draft…
+Waiting for the build to attach the tarball and the zip to the draft…
 EOF
 
 START=$SECONDS
@@ -161,6 +163,6 @@ if [[ "$STATE" == "completed/success" ]]; then
   echo "Upload the zip of the draft to https://extensions.gnome.org/upload/" >&2
   xdg-open "$URL"
 else
-  echo "Build ended with '${STATE#completed/}'; draft is missing the zip: $RUN_URL" >&2
+  echo "Build ended with '${STATE#completed/}'; draft is missing its files: $RUN_URL" >&2
   exit 1
 fi

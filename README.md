@@ -22,7 +22,9 @@ The decisions that are hard to reverse are in [docs/adr](docs/adr/README.md).
 
 ## Build, test and install
 
-Install the packages `libgtk-4-dev` and `libadwaita-1-dev` and the command runner [just](https://github.com/casey/just). Then:
+To install a release with no build, download `petlauncher-X.Y.Z-linux-x86_64.tar.gz` from the [releases](https://github.com/pre/petlauncher/releases) and run its `scripts/install.sh`, see [docs/install.md](docs/install.md).
+
+To build from the source code, install the packages `libgtk-4-dev` and `libadwaita-1-dev` and the command runner [just](https://github.com/casey/just). Then:
 
 | Command | Function |
 |---|---|
