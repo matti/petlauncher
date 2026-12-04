@@ -1,4 +1,4 @@
-# Builds the files of a DRAFT release. scripts/release-github creates a draft
+# Builds the files of a DRAFT release. bin/release-github creates a draft
 # pinned to HEAD with generated notes and dispatches this workflow, which tests
 # the extension, builds the program and attaches two files to the draft:
 #   petlauncher-X.Y.Z-linux-x86_64.tar.gz  the built program, the extension and

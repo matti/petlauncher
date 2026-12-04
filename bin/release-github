@@ -9,7 +9,7 @@
 # review and press "Publish release": publishing creates the tag. Upload the zip
 # to extensions.gnome.org.
 #
-# Usage: scripts/release-github <version-tag>|major|minor|patch [--dry-run]
+# Usage: bin/release-github <version-tag>|major|minor|patch [--dry-run]
 #        major/minor/patch increments the previous v* tag by one.
 #        --dry-run prints the generated notes without touching GitHub.
 set -euo pipefail

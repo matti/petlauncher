@@ -29,6 +29,6 @@ install-replace *ARGS:
 uninstall *ARGS:
     scripts/uninstall.sh {{ ARGS }}
 
-# Makes a draft GitHub release at HEAD. ARGS go to scripts/release-github, for example v0.1.0 or patch.
+# Makes a draft GitHub release at HEAD. ARGS go to bin/release-github, for example v0.1.0 or patch.
 release *ARGS:
-    scripts/release-github {{ ARGS }}
+    bin/release-github {{ ARGS }}

@@ -4,7 +4,7 @@
 just release v1.2.3    # or major, minor or patch
 ```
 
-The script `scripts/release-github` makes a draft GitHub release at HEAD, with notes from the conventional commits since the previous `v*` tag. Then it starts `.github/workflows/release.yml`. The workflow runs the unit test of the extension, writes the version to `version-name` in `metadata.json`, builds the program and attaches two files to the draft. When the build is done, the script opens the draft. Examine the draft and press **Publish release**. Publishing creates the git tag.
+The script `bin/release-github` makes a draft GitHub release at HEAD, with notes from the conventional commits since the previous `v*` tag. Then it starts `.github/workflows/release.yml`. The workflow runs the unit test of the extension, writes the version to `version-name` in `metadata.json`, builds the program and attaches two files to the draft. When the build is done, the script opens the draft. Examine the draft and press **Publish release**. Publishing creates the git tag.
 
 `just release v1.2.3 --dry-run` shows the notes and makes no change on GitHub.
 
