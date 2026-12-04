@@ -7,6 +7,7 @@ mod bindings;
 mod desktop;
 mod file_manager;
 mod launch;
+mod scopes;
 mod session;
 mod shortcuts;
 
@@ -17,6 +18,7 @@ pub use launch::{execute, Executed};
 /// R16: the rule that finds the pages of GNOME Settings. Give it to
 /// `petlauncher_apps::Applications::load`.
 pub use petlauncher_apps::gnome::is_settings_page;
+pub use scopes::{stop_empty_shortcut_scopes, SHORTCUT_SCOPES};
 pub use shortcuts::{
     CustomShortcut, CustomShortcuts, SHORTCUT_NAME, SHORTCUT_PATH, TOGGLE_COMMAND,
 };

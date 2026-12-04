@@ -128,6 +128,22 @@ impl MockService {
     /// service runs in its own thread, so a synchronous call of the code
     /// under test gets its reply.
     pub fn start(bus: &PrivateBus, name: &str, path: &str, xml: &str, reply: Reply) -> Self {
+        Self::with_answer(bus, name, path, xml, move |_, _| match reply {
+            Reply::Empty => Ok(None),
+            Reply::Error => Err("the mock service fails on purpose".into()),
+        })
+    }
+
+    /// The same as `start`, but `answer` gives the reply to each call from
+    /// the method name and the arguments: the return value, or the message
+    /// of a D-Bus error.
+    pub fn with_answer(
+        bus: &PrivateBus,
+        name: &str,
+        path: &str,
+        xml: &str,
+        answer: impl Fn(&str, &glib::Variant) -> Result<Option<glib::Variant>, String> + Send + 'static,
+    ) -> Self {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let (sender, receiver) = mpsc::channel();
         let (address, name, path, xml) = (
@@ -152,11 +168,11 @@ impl MockService {
                                 parameters.type_(),
                                 parameters.print(false)
                             ));
-                            match reply {
-                                Reply::Empty => invocation.return_value(None),
-                                Reply::Error => invocation.return_dbus_error(
+                            match answer(method, &parameters) {
+                                Ok(value) => invocation.return_value(value.as_ref()),
+                                Err(message) => invocation.return_dbus_error(
                                     "org.freedesktop.DBus.Error.Failed",
-                                    "the mock service fails on purpose",
+                                    &message,
                                 ),
                             }
                         })
@@ -239,6 +255,89 @@ pub fn file_manager(bus: &PrivateBus, reply: Reply) -> MockService {
         FILE_MANAGER_XML,
         reply,
     )
+}
+
+pub const SYSTEMD_MANAGER_XML: &str = r#"<node><interface name="org.freedesktop.systemd1.Manager">
+  <method name="ListUnitsByPatterns"><arg type="as" name="states" direction="in"/><arg type="as" name="patterns" direction="in"/><arg type="a(ssssssouso)" name="units" direction="out"/></method>
+  <method name="GetUnitProcesses"><arg type="s" name="name" direction="in"/><arg type="a(sus)" name="processes" direction="out"/></method>
+  <method name="StopUnit"><arg type="s" name="name" direction="in"/><arg type="s" name="mode" direction="in"/><arg type="o" name="job" direction="out"/></method>
+</interface></node>"#;
+
+/// A systemd user manager with active scopes, each with its name and the
+/// PIDs of its processes. `ListUnitsByPatterns` matches the patterns with
+/// `fnmatch` and `FNM_NOESCAPE`, as systemd does. `StopUnit` removes the
+/// scope.
+pub fn systemd(bus: &PrivateBus, scopes: &[(&str, &[u32])]) -> MockService {
+    let scopes = Mutex::new(
+        scopes
+            .iter()
+            .map(|(name, pids)| (name.to_string(), pids.to_vec()))
+            .collect::<Vec<_>>(),
+    );
+    let unit_path = glib::variant::ObjectPath::try_from("/org/freedesktop/systemd1/unit/scope")
+        .expect("an object path");
+    let job_path = glib::variant::ObjectPath::try_from("/org/freedesktop/systemd1/job/1")
+        .expect("an object path");
+    let no_job = glib::variant::ObjectPath::try_from("/").expect("an object path");
+    MockService::with_answer(
+        bus,
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        SYSTEMD_MANAGER_XML,
+        move |method, arguments| {
+            let mut scopes = scopes.lock().unwrap();
+            match method {
+                "ListUnitsByPatterns" => {
+                    let (_states, patterns) =
+                        arguments.get::<(Vec<String>, Vec<String>)>().unwrap();
+                    let units: Vec<_> = scopes
+                        .iter()
+                        .filter(|(name, _)| patterns.iter().any(|pattern| fnmatch(pattern, name)))
+                        .map(|(name, _)| {
+                            (
+                                name.clone(),
+                                "Application launched by gsd-media-keys",
+                                "loaded",
+                                "active",
+                                "running",
+                                "",
+                                unit_path.clone(),
+                                0u32,
+                                "",
+                                no_job.clone(),
+                            )
+                        })
+                        .collect();
+                    Ok(Some((units,).to_variant()))
+                }
+                "GetUnitProcesses" => {
+                    let (name,) = arguments.get::<(String,)>().unwrap();
+                    let (_, pids) = scopes
+                        .iter()
+                        .find(|(scope, _)| *scope == name)
+                        .ok_or(format!("Unit {name} not loaded."))?;
+                    let processes: Vec<_> = pids
+                        .iter()
+                        .map(|pid| (format!("/app.slice/{name}"), *pid, "petlauncher toggle"))
+                        .collect();
+                    Ok(Some((processes,).to_variant()))
+                }
+                "StopUnit" => {
+                    let (name, _mode) = arguments.get::<(String, String)>().unwrap();
+                    scopes.retain(|(scope, _)| *scope != name);
+                    Ok(Some((job_path.clone(),).to_variant()))
+                }
+                other => Err(format!("the mock has no method {other}")),
+            }
+        },
+    )
+}
+
+fn fnmatch(pattern: &str, name: &str) -> bool {
+    let pattern = std::ffi::CString::new(pattern).unwrap();
+    let name = std::ffi::CString::new(name).unwrap();
+    // SAFETY: both arguments are C strings that live during the call.
+    unsafe { libc::fnmatch(pattern.as_ptr(), name.as_ptr(), libc::FNM_NOESCAPE) == 0 }
 }
 
 // ------------------------------------------------------------- GSettings

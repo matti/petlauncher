@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -22,6 +23,11 @@ use crate::settings_window::{Host, Page, SettingsWindow};
 use crate::window::LauncherWindow;
 
 pub const APP_ID: &str = "pet.repo.Petlauncher";
+
+/// The time from `petlauncher toggle` to the stop of the empty scopes. In
+/// this time gsd-media-keys makes the scope of the key press. A scope that
+/// comes later stops after the next key press.
+const SCOPE_STOP_DELAY: Duration = Duration::from_secs(2);
 
 /// Runs the program with the full command line. When an instance runs
 /// already, GApplication sends the command line to it and this process
@@ -190,7 +196,10 @@ impl Program {
                     self.app.quit();
                 }
             }
-            Ok(Command::Toggle) => self.launcher.toggle(),
+            Ok(Command::Toggle) => {
+                self.launcher.toggle();
+                self.stop_empty_shortcut_scopes_later();
+            }
             Ok(other) => {
                 command_line.printerr_literal(&format!(
                     "{other:?} is not a command of the running program\n"
@@ -203,6 +212,23 @@ impl Program {
             }
         }
         glib::ExitCode::SUCCESS
+    }
+
+    /// The global key leaves an empty systemd scope after most key presses
+    /// (`docs/gnome-desktop.md`). The stop runs on its own thread, so a slow
+    /// systemd does not stop the windows.
+    fn stop_empty_shortcut_scopes_later(&self) {
+        let Some(session) = self.app.dbus_connection() else {
+            return;
+        };
+        glib::timeout_add_local_once(SCOPE_STOP_DELAY, move || {
+            std::thread::spawn(move || {
+                match petlauncher_gnome::stop_empty_shortcut_scopes(&session) {
+                    Ok(stopped) => log::debug(format_args!("stopped the scopes {stopped:?}")),
+                    Err(error) => log::info(format_args!("the empty scopes stay: {error}")),
+                }
+            });
+        });
     }
 
     /// An update of the `Launcher`: the rows can be different now. After a

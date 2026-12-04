@@ -75,6 +75,8 @@ let conflicts = shortcuts.set_global_key_if_free("<Super>space", petlauncher_gno
 | `SHORTCUTS_PAGE`, `CUSTOM_SECTION` | `GNOME Settings > Keyboard > View and Customize Shortcuts` and `Custom Shortcuts`. |
 | `validate_accelerator(text)`, `AcceleratorError` | Checks a key text. The error text is for the owner. |
 | `is_settings_page` | The GNOME rule for settings pages, from `petlauncher-apps`. |
+| `stop_empty_shortcut_scopes(session)` | Stops the empty systemd scopes of the global key and gives their names (see "Empty scopes of the global key"). |
+| `SHORTCUT_SCOPES` | `app-gnome-petlauncher-*.scope`: the pattern of the scopes of `TOGGLE_COMMAND`. |
 | `SHORTCUT_PATH`, `SHORTCUT_NAME`, `TOGGLE_COMMAND`, `TRAY_ICON_ACTION` | The constants below. |
 
 ## D-Bus calls
@@ -88,6 +90,9 @@ let conflicts = shortcuts.set_global_key_if_free("<Super>space", petlauncher_gno
 | Log out | session | `org.gnome.SessionManager` | `/org/gnome/SessionManager` | `org.gnome.SessionManager.Logout(u mode)` | `(0)` |
 | Restart | session | `org.gnome.SessionManager` | `/org/gnome/SessionManager` | `org.gnome.SessionManager.Reboot()` | none |
 | Power off | session | `org.gnome.SessionManager` | `/org/gnome/SessionManager` | `org.gnome.SessionManager.Shutdown()` | none |
+| `stop_empty_shortcut_scopes` | session | `org.freedesktop.systemd1` | `/org/freedesktop/systemd1` | `org.freedesktop.systemd1.Manager.ListUnitsByPatterns(as states, as patterns)` | `(['active'], ['app-gnome-petlauncher-*.scope'])` |
+| `stop_empty_shortcut_scopes` | session | `org.freedesktop.systemd1` | `/org/freedesktop/systemd1` | `org.freedesktop.systemd1.Manager.GetUnitProcesses(s name)` | `(scope)`, for each scope of the list |
+| `stop_empty_shortcut_scopes` | session | `org.freedesktop.systemd1` | `/org/freedesktop/systemd1` | `org.freedesktop.systemd1.Manager.StopUnit(s name, s mode)` | `(scope, 'replace')`, for each scope with no process |
 
 The meaning of the arguments:
 
@@ -168,6 +173,24 @@ GIO gives the local path, not the `file://` URI, to the field code `%u` or `%U` 
 
 Limit: the programs and scripts that petlauncher starts stay in the systemd unit of petlauncher. On this desktop gnome-session starts each autostart program in its own systemd scope, for example `app-gnome-engineering\x2dai\x2dsuite-117856.scope` with the description "Application launched by gnome-session-binary" (`systemctl --user list-units`). A stop of that unit, for example with `systemctl --user stop`, also stops the programs that petlauncher started. A normal quit of petlauncher does not stop them: a test shows this for the processes, but the scope was not tested. The crate does not move each program to its own scope, as GNOME Shell does.
 
+## Empty scopes of the global key
+
+gsd-media-keys starts the command of a custom shortcut. Then it asks systemd for a scope with the name `app-gnome-<first word of the command>-<PID>.scope` and the description "Application launched by gsd-media-keys". `petlauncher toggle` gives the command to the running program and stops at once. When it stops before systemd makes the scope, the scope gets no process. systemd 255.4 keeps such a scope in the state "active (running)", with `Tasks: 0` and `Memory: 0B (peak: 0B)`, until the owner logs out. `ps` does not show these scopes, because they have no process. The "Applications" page of KDE Plasma System Monitor shows each scope as an application. GNOME shows Plasma System Monitor and GNOME System Monitor with the same name, "System Monitor".
+
+On 2026-12-04 the journal of the owner had 34 starts of `app-gnome-petlauncher-<PID>.scope` after the last login. 28 of these scopes were active with no process.
+
+`stop_empty_shortcut_scopes(session)` stops these scopes with three calls to the systemd user manager on the session bus (see "D-Bus calls"):
+
+1. `ListUnitsByPatterns` gives the active scopes of `SHORTCUT_SCOPES`. The pattern does not match the scope of the program itself, `app-gnome-pet.repo.Petlauncher-<PID>.scope`.
+2. `GetUnitProcesses` gives the processes of each scope.
+3. `StopUnit` stops each scope with no process.
+
+A scope that has no process at the check stays empty. gsd-media-keys gives a scope its process only when systemd makes the scope, and an empty scope has no process that can start a new one in it. Only an explicit move, such as `AttachProcessesToUnit` of systemd, can put a process into the scope between the check and the stop. The calls are synchronous, with a timeout of 5 s. The first error stops the function and goes to the caller.
+
+The program calls the function 2 s after each `petlauncher toggle`, on its own thread ([program.md](program.md)). A scope that systemd makes later than that stops after the next key press. The first key press after an update of petlauncher also stops the scopes of the earlier key presses.
+
+A check on the live session on 2026-12-04: `StopUnit(scope, 'replace')` on one of the 28 empty scopes gave a job, and after it `systemctl --user show` gave `LoadState=not-found` for that scope. The scope of the program stayed active.
+
 ## Decisions for the Desktop trait
 
 These changes of `petlauncher-core` came with this crate:
@@ -221,13 +244,15 @@ The tests need `dbus-daemon`, `glib-compile-schemas`, `ps`, the MIME database `/
 
 | Area | Method |
 |---|---|
-| D-Bus | A private `dbus-daemon` with its own configuration and no service directories, so a call to a name with no owner fails and starts no real service. Mock services own the names and record each call with its signature. The code gets the connections from `GnomeDesktop::with_parts`. A second private bus is the system bus. |
+| D-Bus | A private `dbus-daemon` with its own configuration and no service directories, so a call to a name with no owner fails and starts no real service. Mock services own the names and record each call with its signature. The code gets the connections from `GnomeDesktop::with_parts`. A second private bus is the system bus. The mock systemd has a list of scopes with their processes. It matches the patterns of `ListUnitsByPatterns` with `fnmatch` and `FNM_NOESCAPE`, as systemd does. |
 | GSettings | The memory backend, and test schemas compiled from `tests/schemas/` with a part of the built-in bindings and their GNOME defaults. The names come from a test copy of the files of GNOME Settings in `tests/keybindings/`. Before the first settings object, the test process sets `GSETTINGS_BACKEND=memory`, and each test asserts that the default backend is `GMemorySettingsBackend`. A test compares the test schemas with the installed schemas, and a test reads the installed files of GNOME Settings, read only. |
 | R4 in a separate process | A child process with `GSETTINGS_BACKEND=keyfile` and a key file in its own `XDG_CONFIG_HOME`. The key file starts with two custom shortcuts with invented names, one with Super+Space. The child asserts that its default backend is `GKeyfileSettingsBackend` with that file, then uses `GnomeDesktop::new`, `set_global_key_if_free` (refused for the conflict), `remove_key` and `set_global_key_if_free` again. The parent reads the key file. |
 | Programs | A child process with an empty environment and its own `HOME`, XDG directories, private session bus, `GSETTINGS_BACKEND=memory`, and no `WAYLAND_DISPLAY` or `DISPLAY`. Its `XDG_DATA_DIRS` has only the MIME database, so the applications of the system are not visible. Its only applications are recorders that write their arguments to a file. Its `mimeapps.list` makes them the default applications. |
 | Script | A script that writes its working directory, `$1` and its process group to a file, sleeps 2 s, and writes `survived`. The child process stops first. |
 
 Results on 2026-11-26, after the change to the conflict check of R4: 74 tests pass, and 2 ignored tests are the child side of the separate processes. Line coverage 94.3 % (`cargo llvm-cov`). After the tests, `dconf read` of the custom shortcuts of the owner gave the same entries and keys as before, with no petlauncher entry, and no test process stayed.
+
+Results on 2026-12-04, after the addition of `stop_empty_shortcut_scopes`: 82 tests pass, and the same 2 tests are ignored. Line coverage 94.8 %, and 100 % for `scopes.rs`.
 
 ## Not tested on the live session
 

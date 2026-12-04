@@ -124,6 +124,8 @@ At the start, and at each show until it is done, the program does the first inst
 
 The program never changes a different key binding. Only the key dialog of the settings window removes the key from a conflicting binding, with `CustomShortcuts::remove_key`, after an explicit action of the owner ([settings-window.md](settings-window.md)). When the owner sets or removes the key in the settings window, the program also writes the marker file and removes the notice. While the marker file exists, the program does not write the key again, so a key that the owner removed in GNOME Settings stays removed. Delete the file to do the first installation again.
 
+The global key leaves an empty systemd scope after most key presses. 2 s after each `petlauncher toggle`, the program stops the empty scopes with `petlauncher_gnome::stop_empty_shortcut_scopes`. [gnome-desktop.md](gnome-desktop.md) gives the cause in "Empty scopes of the global key". An error goes to the log, and the next key press tries again.
+
 ## Actions on the session bus
 
 The GNOME Shell extension uses the actions `show`, `settings`, `quit`, `tray-icon`, `window-position`, `kept-query-until` and `launcher-moved` of the application. [gnome-extension.md](gnome-extension.md) gives the contract. The launcher also uses `settings-page`.
@@ -146,6 +148,7 @@ The GNOME Shell extension uses the actions `show`, `settings`, `quit`, `tray-ico
 | Main thread | GTK, the windows, the actions and the calls of `GnomeDesktop`. |
 | `petlauncher-search` | `Launcher::search` (ADR 0002). For each change of the query, the main thread cancels the token of the last search and sends the new text. The thread searches only the newest text. It sends the results back to the main loop with an `async-channel`. The main thread shows them only when they are for the text in the query line now. |
 | The threads of the `Launcher` | The settings watch, the loader, the rates and the scans of the file index ([launcher.md](launcher.md)). `Hooks::on_change` sends each `Update` through an `async-channel` to the main loop. |
+| One thread for each `petlauncher toggle` | The stop of the empty scopes of the global key, 2 s after the command. The thread ends after the D-Bus calls, so a slow systemd does not stop the main thread. |
 
 ## Parts of the program
 
