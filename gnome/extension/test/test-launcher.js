@@ -6,6 +6,7 @@ import {
     COLLAPSED_HEIGHT,
     EDGE_MARGIN,
     LAUNCHER_TITLE,
+    SETTINGS_APP_ID,
     activateApp,
     launcherPosition,
     isLauncher,
@@ -15,6 +16,7 @@ import {
     queryLine,
     relativePlace,
     rowsAbove,
+    settingsHostAppId,
     trayIconVisible,
 } from '../petlauncher@repo.pet/launcher.js';
 
@@ -379,6 +381,97 @@ test('returns false when the app is unknown or launching fails', () => {
     });
 
     assertEqual([unknown, launchFalse, launchThrows], [false, false, false]);
+});
+
+test('identifies org.gnome.Settings.desktop as the host app for settings panels', () => {
+    const panels = [
+        ['gnome-system-panel.desktop', 'gnome-control-center system'],
+        ['gnome-about-panel.desktop', 'gnome-control-center system about'],
+        ['gnome-sound-panel.desktop', '/usr/bin/gnome-control-center sound'],
+        ['gnome-sound-panel.desktop', '"/opt/my tools/gnome-control-center" sound'],
+        ['gnome-display-panel.desktop', 'env XDG_CURRENT_DESKTOP=GNOME gnome-control-center display'],
+        ['gnome-power-panel.desktop', 'gnome-control-center --verbose power'],
+    ].map(([id, cmd]) => settingsHostAppId(id, cmd));
+
+    const nonPanels = [
+        [SETTINGS_APP_ID, 'gnome-control-center'],
+        [SETTINGS_APP_ID, 'gnome-control-center system'],
+        ['custom-settings.desktop', 'gnome-control-center'],
+        ['custom-settings.desktop', 'gnome-control-center %U'],
+        ['custom-settings.desktop', 'gnome-control-center --overview'],
+        ['software-properties-gtk.desktop', 'software-properties-gtk'],
+        ['org.mozilla.firefox.desktop', 'firefox %u'],
+        ['gnome-system-panel.desktop', null],
+        [null, 'gnome-control-center system'],
+    ].map(([id, cmd]) => settingsHostAppId(id, cmd));
+
+    assertEqual(panels, [
+        SETTINGS_APP_ID,
+        SETTINGS_APP_ID,
+        SETTINGS_APP_ID,
+        SETTINGS_APP_ID,
+        SETTINGS_APP_ID,
+        SETTINGS_APP_ID,
+    ]);
+    assertEqual(nonPanels, [null, null, null, null, null, null, null, null, null]);
+});
+
+test('raises an already-open host window after launching a settings panel', () => {
+    const events = [];
+    const panelApp = {get_windows: () => []};
+    const settingsApp = {get_windows: () => ['settings-window']};
+
+    const result = activateApp(
+        panelApp,
+        window => events.push(`activate:${window}`),
+        () => {
+            events.push('launch:panel');
+            return true;
+        },
+        settingsApp,
+    );
+
+    assertEqual(result, true);
+    assertEqual(events, ['launch:panel', 'activate:settings-window']);
+});
+
+test('still returns true if raising the host window throws after a successful launch', () => {
+    const panelApp = {get_windows: () => []};
+    const settingsApp = {get_windows: () => ['settings-window']};
+
+    const result = activateApp(
+        panelApp,
+        () => {
+            throw new Error('activate failed');
+        },
+        () => true,
+        settingsApp,
+    );
+
+    assertEqual(result, true);
+});
+
+test('does not raise a host window when it is closed or when launching the panel fails', () => {
+    const activated = [];
+    const panelApp = {get_windows: () => []};
+    const closedHost = {get_windows: () => []};
+    const openHost = {get_windows: () => ['settings-window']};
+
+    const coldStart = activateApp(
+        panelApp,
+        window => activated.push(window),
+        () => true,
+        closedHost,
+    );
+    const failedLaunch = activateApp(
+        panelApp,
+        window => activated.push(window),
+        () => false,
+        openHost,
+    );
+
+    assertEqual([coldStart, failedLaunch], [true, false]);
+    assertEqual(activated, []);
 });
 
 if (failures.length > 0) {

@@ -12,6 +12,7 @@ import {
     EXTENSION_INTERFACE,
     EXTENSION_PATH,
     activateApp,
+    settingsHostAppId,
 } from './launcher.js';
 
 const INTERFACE_XML = `
@@ -33,11 +34,15 @@ export class AppActivator {
     ActivateApp(desktopId) {
         if (!desktopId)
             return false;
-        const app = Shell.AppSystem.get_default().lookup_app(desktopId);
+        const appSystem = Shell.AppSystem.get_default();
+        const app = appSystem.lookup_app(desktopId);
+        const hostId = settingsHostAppId(desktopId, app?.get_app_info()?.get_commandline());
+        const hostApp = hostId ? appSystem.lookup_app(hostId) : null;
         return activateApp(
             app,
             window => Main.activateWindow(window),
             target => target.launch(0, -1, Shell.AppLaunchGpu.APP_PREF),
+            hostApp,
         );
     }
 

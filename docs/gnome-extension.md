@@ -117,7 +117,7 @@ The extension exports the interface `pet.repo.Petlauncher.Extension` at `/pet/re
 
 | Method | Arguments | Result | Function |
 |---|---|---|---|
-| `ActivateApp` | `s desktop_id` | `b activated` | Looks up `desktop_id` in `Shell.AppSystem`. When the application has open windows, focuses the first window with `Main.activateWindow` and returns `true`. When it has no open windows, launches it with `app.launch(0, -1, Shell.AppLaunchGpu.APP_PREF)` and returns `true`. Returns `false` when the entry is unknown or launching fails, so the program falls back to GIO. |
+| `ActivateApp` | `s desktop_id` | `b activated` | Looks up `desktop_id` in `Shell.AppSystem`. When the application has open windows, focuses the first window with `Main.activateWindow` and returns `true`. When it has no open windows, launches it with `app.launch(0, -1, Shell.AppLaunchGpu.APP_PREF)` and returns `true`; for a GNOME Settings panel entry (`gnome-control-center <panel>`), also focuses the open window of `org.gnome.Settings.desktop` if Settings is already running. Returns `false` when the entry is unknown or launching fails, so the program falls back to GIO. |
 
 ### Disable
 
